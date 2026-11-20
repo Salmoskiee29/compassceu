@@ -2,8 +2,9 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isSupabaseConfigured, supabaseKey, supabaseUrl } from "./env";
 
-/** Pages that need a signed-in learner. */
-const PROTECTED = ["/dashboard", "/learn", "/account", "/checkout", "/certificates"];
+/** Pages that need a signed-in learner. (/admin additionally needs the admin
+ * role — that check lives in requireAdmin(), see src/lib/admin.ts.) */
+const PROTECTED = ["/dashboard", "/learn", "/account", "/checkout", "/certificates", "/admin"];
 /** Pages a signed-in learner doesn't need to see. */
 const AUTH_PAGES = ["/sign-in", "/create-account"];
 
