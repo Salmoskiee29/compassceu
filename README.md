@@ -38,6 +38,20 @@ Learner-only pages redirect to `/sign-in` and come back afterwards.
    ```
    Open http://localhost:3000. `COMING_SOON=false` shows the full site; remove it (or set `true`) to go back to the Coming Soon page.
 
+## Admin (`/admin`)
+
+| Page | Route |
+| --- | --- |
+| Dashboard — learners, sales, certificates, top courses | `/admin` |
+| Learners list + learner detail (courses, progress, quiz attempts, make/remove admin) | `/admin/learners`, `/admin/learners/[id]` |
+| Enrollments — filter by status/course, mark refunded / restore | `/admin/enrollments` |
+| Certificates — search by ID, name or license no. | `/admin/certificates` |
+| Courses — catalog with enrollments, revenue and completion per course | `/admin/courses` |
+
+**No login yet:** `/admin` is open while running `npm run dev`. Production builds still require a
+signed-in admin unless `ADMIN_OPEN=true` (don't set that on the public site). Switch lives in
+`src/lib/admin-access.ts`. Admin pages need `SUPABASE_SECRET_KEY` to show data.
+
 ### Quick test
 Create account → open any course → **Enroll now** → *Complete test payment* → finish the 4 lessons → pass the assessment → **View certificate** → copy the ID into `/verify`.
 
@@ -61,5 +75,5 @@ Create account → open any course → **Enroll now** → *Complete test payment
 - [ ] Real payments — replace `completeTestCheckout` in `src/app/actions/learning.ts` (Stripe Checkout + webhook)
 - [ ] Real course content & quizzes from the client team (and BRN provider number in `src/lib/site.ts`)
 - [ ] Confirm prices (USD) and whether certificates should say CEUs or contact hours
-- [ ] Admin side (manage courses, learners, certificates, refunds)
+- [ ] Admin login (admin pages are open in dev — see `src/lib/admin-access.ts`) and course editing from the admin
 - [ ] Transactional emails (enrollment receipt, certificate issued)

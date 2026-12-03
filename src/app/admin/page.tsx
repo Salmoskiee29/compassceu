@@ -1,144 +1,138 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { NotConnected, PageHeader, StatCard, StatusBadge, Table, Td } from "@/components/admin/AdminUi";
 import { requireAdmin } from "@/lib/admin";
-import { formatDate } from "@/lib/learning";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { adminDb, formatCents, formatDateTime, getPeople, type EnrollmentRow } from "@/lib/admin-data";
+import { getCourse } from "@/lib/courses";
 
-export const metadata: Metadata = {
-  title: "Learners · Admin",
-  robots: { index: false, follow: false },
-};
+export const metadata: Metadata = { title: "Dashboard" };
 
-const PER_PAGE = 50;
+const DAY = 24 * 60 * 60 * 1000;
 
-type LearnerRow = {
-  id: string;
-  email: string | null;
-  full_name: string;
-  profession: string | null;
-  license_number: string | null;
-  role: string;
-  created_at: string;
-  email_confirmed: boolean;
-  total: number;
-};
-
-export default async function AdminLearnersPage(props: PageProps<"/admin">) {
+export default async function AdminDashboardPage() {
   await requireAdmin("/admin");
+  const db = adminDb();
+  if (!db) {
+    return (
+      <>
+        <PageHeader title="Dashboard" description="Sales, learners and certificates at a glance." />
+        <NotConnected />
+      </>
+    );
+  }
 
-  const { page: pageParam } = await props.searchParams;
-  const raw = Array.isArray(pageParam) ? pageParam[0] : pageParam;
-  const page = Math.max(1, Number(raw) || 1);
+  // eslint-disable-next-line react-hooks/purity -- server component, rendered per request
+  const since = new Date(Date.now() - 30 * DAY).toISOString();
 
-  // admin_list_learners is a security-definer function reachable only with the
-  // secret key — it joins profiles with the email in auth.users. See schema.sql.
-  const admin = createAdminClient();
-  const { data, error } = await admin.rpc("admin_list_learners", {
-    p_limit: PER_PAGE,
-    p_offset: (page - 1) * PER_PAGE,
-  });
-  if (error) throw new Error(`Couldn't load learners: ${error.message}`);
+  const [learnersRes, newLearnersRes, enrollRes, certRes, attemptRes] = await Promise.all([
+    db.from("profiles").select("id", { count: "exact", head: true }),
+    db.from("profiles").select("id", { count: "exact", head: true }).gte("created_at", since),
+    db
+      .from("enrollments")
+      .select("id, user_id, course_slug, amount_cents, currency, payment_ref, status, created_at")
+      .order("created_at", { ascending: false })
+      .range(0, 9999),
+    db.from("certificates").select("ceus").range(0, 9999),
+    db.from("quiz_attempts").select("passed").range(0, 9999),
+  ]);
+  const failed = [learnersRes, newLearnersRes, enrollRes, certRes, attemptRes].find((r) => r.error);
+  if (failed?.error) throw new Error(`Couldn't load the dashboard: ${failed.error.message}`);
 
-  const learners = (data ?? []) as LearnerRow[];
-  const total = learners[0]?.total ?? 0;
-  const lastPage = Math.max(1, Math.ceil(total / PER_PAGE));
-  const firstOnPage = (page - 1) * PER_PAGE + 1;
+  const enrollments = (enrollRes.data ?? []) as EnrollmentRow[];
+  const paid = enrollments.filter((e) => e.status === "paid");
+  const revenue = paid.reduce((s, e) => s + e.amount_cents, 0);
+  const revenue30 = paid.filter((e) => e.created_at >= since).reduce((s, e) => s + e.amount_cents, 0);
+  const refunded = enrollments.length - paid.length;
+
+  const certs = (certRes.data ?? []) as { ceus: number }[];
+  const ceus = certs.reduce((s, c) => s + Number(c.ceus), 0);
+
+  const attempts = (attemptRes.data ?? []) as { passed: boolean }[];
+  const passRate = attempts.length ? Math.round((attempts.filter((a) => a.passed).length / attempts.length) * 100) : null;
+
+  const bySlug = new Map<string, number>();
+  for (const e of paid) bySlug.set(e.course_slug, (bySlug.get(e.course_slug) ?? 0) + 1);
+  const topCourses = [...bySlug.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
+
+  const recent = enrollments.slice(0, 8);
+  const people = await getPeople(recent.map((e) => e.user_id));
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-12">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted">Admin</p>
-          <h1 className="mt-1 font-display text-3xl font-bold text-navy">Learners</h1>
-          <p className="mt-2 text-muted">Everyone with an account, newest sign-ups first.</p>
-        </div>
-        <p className="text-sm text-muted">
-          {total === 0
-            ? "No learners yet"
-            : `${firstOnPage}–${firstOnPage + learners.length - 1} of ${total}`}
-        </p>
+    <>
+      <PageHeader title="Dashboard" description="Sales, learners and certificates at a glance." />
+
+      <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          label="Learners"
+          value={String(learnersRes.count ?? 0)}
+          hint={`+${newLearnersRes.count ?? 0} in the last 30 days`}
+        />
+        <StatCard
+          label="Paid enrollments"
+          value={String(paid.length)}
+          hint={refunded ? `${refunded} refunded` : "No refunds"}
+        />
+        <StatCard label="Revenue" value={formatCents(revenue)} hint={`${formatCents(revenue30)} in the last 30 days · test mode`} />
+        <StatCard
+          label="Certificates issued"
+          value={String(certs.length)}
+          hint={`${ceus.toLocaleString("en-US")} CEUs · ${passRate === null ? "no quiz attempts yet" : `${passRate}% quiz pass rate`}`}
+        />
       </div>
 
-      {learners.length === 0 ? (
-        <div className="mt-10 rounded-2xl border border-dashed border-line p-12 text-center">
-          <p className="font-semibold">
-            {page > 1 ? "Nothing on this page." : "No one has created an account yet."}
-          </p>
-          {page > 1 && (
-            <Link href="/admin" className="mt-4 inline-block text-sm font-medium text-brand hover:underline">
-              ← Back to the first page
+      <div className="mt-10 grid gap-8 xl:grid-cols-3">
+        <section className="xl:col-span-2">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-lg font-bold text-navy">Recent enrollments</h2>
+            <Link href="/admin/enrollments" className="text-sm font-medium text-brand hover:underline">
+              View all →
             </Link>
+          </div>
+          {recent.length === 0 ? (
+            <p className="mt-4 text-sm text-muted">No enrollments yet.</p>
+          ) : (
+            <Table head={["Date", "Learner", "Course", "Amount", "Status"]}>
+              {recent.map((e) => {
+                const p = people.get(e.user_id);
+                return (
+                  <tr key={e.id}>
+                    <Td className="whitespace-nowrap">{formatDateTime(e.created_at)}</Td>
+                    <Td>
+                      <Link href={`/admin/learners/${e.user_id}`} className="font-medium hover:text-brand hover:underline">
+                        {p?.full_name || p?.email || "Unknown"}
+                      </Link>
+                    </Td>
+                    <Td>{getCourse(e.course_slug)?.title ?? e.course_slug}</Td>
+                    <Td>{formatCents(e.amount_cents)}</Td>
+                    <Td>
+                      <StatusBadge status={e.status} />
+                    </Td>
+                  </tr>
+                );
+              })}
+            </Table>
           )}
-        </div>
-      ) : (
-        <div className="mt-8 overflow-x-auto rounded-xl border border-line">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-surface text-muted">
-              <tr>
-                <th className="px-4 py-3 font-medium">Name</th>
-                <th className="px-4 py-3 font-medium">Email</th>
-                <th className="px-4 py-3 font-medium">Profession</th>
-                <th className="px-4 py-3 font-medium">License no.</th>
-                <th className="px-4 py-3 font-medium">Signed up</th>
-                <th className="px-4 py-3 font-medium">Confirmed</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {learners.map((l) => (
-                <tr key={l.id}>
-                  <td className="px-4 py-3">
-                    <span className="font-medium">{l.full_name || "—"}</span>
-                    {l.role === "admin" && (
-                      <span className="ml-2 rounded-full bg-brand-soft px-2 py-0.5 text-xs font-medium text-brand">
-                        admin
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3">{l.email ?? "—"}</td>
-                  <td className="px-4 py-3">{l.profession ?? "—"}</td>
-                  <td className="px-4 py-3 font-mono">{l.license_number ?? "—"}</td>
-                  <td className="px-4 py-3 whitespace-nowrap">{formatDate(l.created_at)}</td>
-                  <td className="px-4 py-3">
-                    {l.email_confirmed ? (
-                      <span className="text-green-700 dark:text-green-400">✓</span>
-                    ) : (
-                      <span className="text-muted">pending</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+        </section>
 
-      {lastPage > 1 && (
-        <nav className="mt-6 flex items-center justify-between gap-4" aria-label="Pagination">
-          {page > 1 ? (
-            <Link
-              href={`/admin?page=${page - 1}`}
-              className="rounded-lg border border-navy px-5 py-2.5 text-sm font-semibold text-navy hover:bg-navy/5"
-            >
-              ← Previous
-            </Link>
+        <section>
+          <h2 className="font-display text-lg font-bold text-navy">Top courses</h2>
+          {topCourses.length === 0 ? (
+            <p className="mt-4 text-sm text-muted">No sales yet.</p>
           ) : (
-            <span />
+            <ol className="mt-4 divide-y divide-line rounded-xl border border-line">
+              {topCourses.map(([slug, count], i) => (
+                <li key={slug} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+                  <span className="min-w-0">
+                    <span className="mr-2 text-muted">{i + 1}.</span>
+                    {getCourse(slug)?.title ?? slug}
+                  </span>
+                  <span className="shrink-0 font-semibold">{count}</span>
+                </li>
+              ))}
+            </ol>
           )}
-          <span className="text-sm text-muted">
-            Page {page} of {lastPage}
-          </span>
-          {page < lastPage ? (
-            <Link
-              href={`/admin?page=${page + 1}`}
-              className="rounded-lg border border-navy px-5 py-2.5 text-sm font-semibold text-navy hover:bg-navy/5"
-            >
-              Next →
-            </Link>
-          ) : (
-            <span />
-          )}
-        </nav>
-      )}
-    </div>
+        </section>
+      </div>
+    </>
   );
 }
