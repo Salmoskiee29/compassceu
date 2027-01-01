@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import type { QuizState } from "@/app/actions/learning";
-import type { PublicQuizQuestion } from "@/lib/content";
+import type { PublicQuizQuestion } from "@/lib/courses";
 import { SubmitButton } from "./ui";
 
 export function QuizForm({
@@ -19,7 +19,7 @@ export function QuizForm({
 }) {
   const [state, formAction] = useActionState(action, undefined);
 
-  if (state?.passed && state.certificateId) {
+  if (state?.passed) {
     return (
       <div className="rounded-2xl border border-green-600/30 bg-green-500/10 p-8 text-center">
         <p className="text-4xl" aria-hidden="true">
@@ -27,14 +27,14 @@ export function QuizForm({
         </p>
         <h2 className="mt-3 text-2xl font-bold text-green-700 dark:text-green-400">You passed!</h2>
         <p className="mt-2 text-muted">
-          Score: {state.score}/{state.total}. Your certificate has been issued.
+          Score: {state.score}/{state.total}. Rate the course to get your certificate.
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           <Link
-            href={`/certificates/${state.certificateId}`}
+            href={`/learn/${slug}/evaluation`}
             className="rounded-lg bg-navy-solid px-6 py-3 font-semibold text-white hover:bg-navy-solid-hover"
           >
-            View certificate
+            Continue
           </Link>
           <Link href="/dashboard" className="rounded-lg border border-navy px-6 py-3 font-semibold text-navy hover:bg-navy/5">
             Back to My Courses

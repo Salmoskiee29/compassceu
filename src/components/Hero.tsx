@@ -3,17 +3,16 @@ import Link from "next/link";
 import { hero } from "@/lib/site";
 
 const features = [
-  { icon: "book", label: ["California", "CE Compliant"] },
+  { icon: "book", label: ["Made for", "California"] },
   { icon: "people", label: ["For Healthcare", "Professionals"] },
   { icon: "laptop", label: ["Flexible", "Online Learning"] },
-  { icon: "ribbon", label: ["Expert-Led", "Courses"] },
+  { icon: "ribbon", label: ["Verifiable", "Certificates"] },
 ] as const;
 
 const professions = [
   { icon: "stethoscope", label: "Registered Nurses", sub: "(RN)", href: "/courses?category=RN" },
   { icon: "pill", label: "Vocational Nurses", sub: "(LVN)", href: "/courses?category=LVN" },
   { icon: "person", label: "Nursing Assistants", sub: "(CNA)", href: "/courses?category=CNA" },
-  { icon: "home", label: "Home Health Aides", sub: "(HHA)", href: "/courses?category=HHA" },
 ] as const;
 
 export function Hero() {
@@ -128,7 +127,7 @@ export function Hero() {
           in Patient Care
         </p>
         <p className="mt-2 text-[15px] text-[#5b6474]">
-          2.0 CE Credits <span className="mx-1 text-line">|</span> 1.5 Hours
+          2 Contact Hours
         </p>
         <div className="mt-3 h-1.5 rounded-full bg-[#dbe5f7]">
           <div className="h-full w-[45%] rounded-full bg-linear-to-r from-[#0b2a8a] to-[#2563eb]" />
@@ -138,13 +137,13 @@ export function Hero() {
         </span>
       </Link>
 
-      {/* ---------- Trusted-by strip ---------- */}
+      {/* ---------- Professions strip ---------- */}
       <div className="px-4 pb-12 sm:px-6 lg:absolute lg:right-[4.4%] lg:bottom-[5.5%] lg:left-[52.7%] lg:px-0 lg:pb-0">
         <div className="rounded-[22px] border border-white/70 bg-white/80 p-4 shadow-[0_20px_50px_-15px_rgba(11,26,74,0.25)] backdrop-blur-md sm:p-5">
           <p className="text-center text-[17px] font-medium text-[#1a2f6e] lg:text-[clamp(0.95rem,1.1vw,1.15rem)]">
-            Trusted by Healthcare Professionals Across California
+            For Healthcare Professionals Across California
           </p>
-          <ul className="mt-4 grid grid-cols-2 rounded-2xl bg-white py-3 shadow-sm sm:grid-cols-4 sm:divide-x sm:divide-line">
+          <ul className="mt-4 grid grid-cols-3 rounded-2xl bg-white py-3 shadow-sm sm:grid-cols-3 sm:divide-x sm:divide-line">
             {professions.map((p) => (
               <li key={p.label}>
                 <Link

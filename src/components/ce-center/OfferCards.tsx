@@ -1,28 +1,24 @@
 import Link from "next/link";
 import { AddToCartButton } from "@/components/AddToCartButton";
-import { formatPrice } from "@/lib/courses";
+import { type Course, formatPrice, hoursLabel } from "@/lib/courses";
 import {
   type Bundle,
   bundleCourses,
-  bundleCredits,
-  bundleRegularPrice,
   dealTiers,
   formatEndDate,
-  membership,
+  type Membership,
+  totalHours,
+  totalPrice,
 } from "@/lib/offers";
-import { courses } from "@/lib/courses";
+import { MEMBERSHIP_ITEM } from "@/lib/pricing";
 
 const card =
   "group/card relative flex flex-col overflow-hidden rounded-2xl border border-line bg-background shadow-[0_1px_2px_rgba(11,26,74,0.04),0_8px_24px_-12px_rgba(11,26,74,0.18)] transition hover:-translate-y-0.5 hover:shadow-[0_2px_4px_rgba(11,26,74,0.06),0_18px_40px_-16px_rgba(11,26,74,0.3)]";
 
-function EndsRibbon({ endsOn, tone = "navy" }: { endsOn: string; tone?: "navy" | "gold" }) {
+function EndsRibbon({ endsOn }: { endsOn: string }) {
   return (
     <div
-      className={`flex items-center gap-2 px-5 py-2.5 text-xs font-semibold tracking-wide ${
-        tone === "navy"
-          ? "bg-linear-to-r from-[#0b1a4a] to-[#1c3889] text-white"
-          : "bg-linear-to-r from-[#a8742a] to-[#c99a52] text-white"
-      }`}
+      className="flex items-center gap-2 bg-linear-to-r from-[#0b1a4a] to-[#1c3889] px-5 py-2.5 text-xs font-semibold tracking-wide text-white"
     >
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
         <circle cx="12" cy="12" r="9" />
@@ -41,9 +37,9 @@ function Pill({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function BundleCard({ bundle, inCart }: { bundle: Bundle; inCart: boolean }) {
-  const list = bundleCourses(bundle);
-  const regular = bundleRegularPrice(bundle);
+export function BundleCard({ bundle, courses, inCart }: { bundle: Bundle; courses: Course[]; inCart: boolean }) {
+  const list = bundleCourses(bundle, courses);
+  const regular = totalPrice(list);
   const shown = list.slice(0, 3);
   const rest = list.slice(3);
 
@@ -64,13 +60,13 @@ export function BundleCard({ bundle, inCart }: { bundle: Bundle; inCart: boolean
         </div>
         {bundle.blurb && <p className="mt-1 text-sm text-muted">{bundle.blurb}</p>}
         <div className="mt-3 flex flex-wrap gap-2">
-          <Pill>{bundleCredits(bundle)} credits</Pill>
+          <Pill>{hoursLabel(totalHours(list))}</Pill>
           <Pill>{list.length} courses</Pill>
         </div>
 
         <ul className="mt-4 space-y-2 border-t border-line pt-4 text-sm">
           {shown.map((c) => (
-            <CourseLine key={c.slug} code={c.code} slug={c.slug} title={c.title} hours={c.hours} />
+            <CourseLine key={c.slug} code={c.code} slug={c.slug} title={c.title} hours={c.units} />
           ))}
         </ul>
         {rest.length > 0 && (
@@ -81,7 +77,7 @@ export function BundleCard({ bundle, inCart }: { bundle: Bundle; inCart: boolean
             </summary>
             <ul className="mt-2 space-y-2">
               {rest.map((c) => (
-                <CourseLine key={c.slug} code={c.code} slug={c.slug} title={c.title} hours={c.hours} />
+                <CourseLine key={c.slug} code={c.code} slug={c.slug} title={c.title} hours={c.units} />
               ))}
             </ul>
           </details>
@@ -106,8 +102,7 @@ function CourseLine({ code, slug, title, hours }: { code: string; slug: string; 
   );
 }
 
-export function MembershipCard({ inCart }: { inCart: boolean }) {
-  const credits = courses.reduce((s, c) => s + c.units, 0);
+export function MembershipCard({ membership, courses, inCart }: { membership: Membership; courses: Course[]; inCart: boolean }) {
   return (
     <article className={`${card} border-transparent bg-linear-to-b from-[#0b1a4a] to-[#1c3889] text-white`}>
       <div className="flex items-center gap-2 px-5 pt-5 text-xs font-semibold uppercase tracking-[0.2em] text-[#e0b25a]">
@@ -126,13 +121,13 @@ export function MembershipCard({ inCart }: { inCart: boolean }) {
         <p className="mt-1 text-sm text-white/70">Every profession, every topic.</p>
         <div className="mt-3 flex flex-wrap gap-2">
           <span className="rounded-full bg-white/10 px-2.5 py-1 text-xs font-medium">{courses.length} courses</span>
-          <span className="rounded-full bg-white/10 px-2.5 py-1 text-xs font-medium">{credits} credits</span>
+          <span className="rounded-full bg-white/10 px-2.5 py-1 text-xs font-medium">{hoursLabel(totalHours(courses))}</span>
         </div>
         <ul className="mt-4 space-y-2.5 border-t border-white/15 pt-4 text-sm text-white/85">
           {[
-            "Unlimited access to the entire course library",
-            "Includes California renewal courses",
-            "Certificates issued instantly on passing",
+            "Every course in today's catalog, one payment",
+            "Keep access to all of them",
+            "A certificate for each course you finish",
           ].map((t) => (
             <li key={t} className="flex gap-2">
               <span className="text-[#e0b25a]">✓</span>
@@ -142,10 +137,10 @@ export function MembershipCard({ inCart }: { inCart: boolean }) {
         </ul>
         <div className="mt-auto pt-5">
           {inCart ? (
-            <AddToCartButton item={`m:${membership.slug}`} inCart />
+            <AddToCartButton item={MEMBERSHIP_ITEM} inCart />
           ) : (
             <AddToCartButton
-              item={`m:${membership.slug}`}
+              item={MEMBERSHIP_ITEM}
               inCart={false}
               className="!bg-white !text-[#0b1a4a] !shadow-none hover:!bg-white/90"
             />
@@ -159,7 +154,6 @@ export function MembershipCard({ inCart }: { inCart: boolean }) {
 export function DesignDealCard() {
   return (
     <article className={card}>
-      <EndsRibbon endsOn={membership.endsOn} tone="gold" />
       <div className="flex flex-1 flex-col p-5">
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#a8742a]">Mix &amp; match</p>
         <h3 className="mt-1 font-display text-lg font-bold text-navy">Design a Deal</h3>
@@ -170,7 +164,7 @@ export function DesignDealCard() {
           {dealTiers.map((t) => (
             <li key={t.min} className="flex items-center justify-between px-4 py-2.5">
               <span>
-                {t.min}–{t.max} credits
+                {t.min}–{t.max} hours
               </span>
               <span className="font-display font-bold text-navy">{formatPrice(t.price)}</span>
             </li>

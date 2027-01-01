@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { signOut } from "@/app/actions/auth";
 import { AdminNav } from "@/components/admin/AdminNav";
 import { adminLoginRequired } from "@/lib/admin-access";
 
@@ -13,6 +14,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       <aside className="mb-6 shrink-0 lg:mb-0 lg:w-52">
         <p className="mb-3 px-3 text-xs font-semibold uppercase tracking-wider text-muted">CompassCEU Admin</p>
         <AdminNav />
+        {adminLoginRequired && (
+          <form action={signOut} className="mt-4 border-t border-line pt-3">
+            <button type="submit" className="px-3 text-sm text-muted hover:text-foreground">
+              Sign out
+            </button>
+          </form>
+        )}
       </aside>
 
       <div className="min-w-0 flex-1">

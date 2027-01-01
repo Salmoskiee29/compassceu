@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { ProfileForm } from "@/components/AuthForms";
 import { getProfile, requireUser } from "@/lib/auth";
 
@@ -16,6 +17,11 @@ export default async function AccountPage() {
       <div className="mt-8 rounded-2xl border border-line p-6 sm:p-8">
         <ProfileForm profile={profile} />
       </div>
+      <p className="mt-6 text-sm">
+        <Link href="/reset-password" className="font-medium text-brand hover:underline">
+          Change password
+        </Link>
+      </p>
     </div>
   );
 }

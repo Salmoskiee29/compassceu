@@ -3,7 +3,8 @@ import Link from "next/link";
 import { NotConnected, PageHeader, StatCard, StatusBadge, Table, Td } from "@/components/admin/AdminUi";
 import { requireAdmin } from "@/lib/admin";
 import { adminDb, formatCents, formatDateTime, getPeople, type EnrollmentRow } from "@/lib/admin-data";
-import { getCourse } from "@/lib/courses";
+import { courseTitles } from "@/lib/catalog";
+import { paymentMode } from "@/lib/payments";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -32,7 +33,7 @@ export default async function AdminDashboardPage() {
       .select("id, user_id, course_slug, amount_cents, currency, payment_ref, status, created_at")
       .order("created_at", { ascending: false })
       .range(0, 9999),
-    db.from("certificates").select("ceus").range(0, 9999),
+    db.from("certificates").select("ceus").is("revoked_at", null).range(0, 9999),
     db.from("quiz_attempts").select("passed").range(0, 9999),
   ]);
   const failed = [learnersRes, newLearnersRes, enrollRes, certRes, attemptRes].find((r) => r.error);
@@ -40,8 +41,10 @@ export default async function AdminDashboardPage() {
 
   const enrollments = (enrollRes.data ?? []) as EnrollmentRow[];
   const paid = enrollments.filter((e) => e.status === "paid");
-  const revenue = paid.reduce((s, e) => s + e.amount_cents, 0);
-  const revenue30 = paid.filter((e) => e.created_at >= since).reduce((s, e) => s + e.amount_cents, 0);
+  // Test orders never count as real revenue once Stripe is on.
+  const sales = paymentMode() === "stripe" ? paid.filter((e) => !e.payment_ref?.startsWith("TEST-")) : paid;
+  const revenue = sales.reduce((s, e) => s + e.amount_cents, 0);
+  const revenue30 = sales.filter((e) => e.created_at >= since).reduce((s, e) => s + e.amount_cents, 0);
   const refunded = enrollments.length - paid.length;
 
   const certs = (certRes.data ?? []) as { ceus: number }[];
@@ -54,6 +57,7 @@ export default async function AdminDashboardPage() {
   for (const e of paid) bySlug.set(e.course_slug, (bySlug.get(e.course_slug) ?? 0) + 1);
   const topCourses = [...bySlug.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
 
+  const title = await courseTitles();
   const recent = enrollments.slice(0, 8);
   const people = await getPeople(recent.map((e) => e.user_id));
 
@@ -72,11 +76,11 @@ export default async function AdminDashboardPage() {
           value={String(paid.length)}
           hint={refunded ? `${refunded} refunded` : "No refunds"}
         />
-        <StatCard label="Revenue" value={formatCents(revenue)} hint={`${formatCents(revenue30)} in the last 30 days · test mode`} />
+        <StatCard label="Revenue" value={formatCents(revenue)} hint={`${formatCents(revenue30)} in the last 30 days${paymentMode() === "stripe" ? "" : " · test mode"}`} />
         <StatCard
           label="Certificates issued"
           value={String(certs.length)}
-          hint={`${ceus.toLocaleString("en-US")} CEUs · ${passRate === null ? "no quiz attempts yet" : `${passRate}% quiz pass rate`}`}
+          hint={`${ceus.toLocaleString("en-US")} contact hours · ${passRate === null ? "no quiz attempts yet" : `${passRate}% quiz pass rate`}`}
         />
       </div>
 
@@ -102,7 +106,7 @@ export default async function AdminDashboardPage() {
                         {p?.full_name || p?.email || "Unknown"}
                       </Link>
                     </Td>
-                    <Td>{getCourse(e.course_slug)?.title ?? e.course_slug}</Td>
+                    <Td>{title(e.course_slug)}</Td>
                     <Td>{formatCents(e.amount_cents)}</Td>
                     <Td>
                       <StatusBadge status={e.status} />
@@ -124,7 +128,7 @@ export default async function AdminDashboardPage() {
                 <li key={slug} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
                   <span className="min-w-0">
                     <span className="mr-2 text-muted">{i + 1}.</span>
-                    {getCourse(slug)?.title ?? slug}
+                    {title(slug)}
                   </span>
                   <span className="shrink-0 font-semibold">{count}</span>
                 </li>

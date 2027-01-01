@@ -3,13 +3,15 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CourseCard } from "@/components/CourseCard";
 import { CourseEnrollCta } from "@/components/CourseEnrollCta";
-import { courses, formatPrice, getCourse } from "@/lib/courses";
+import { getCatalog, getPublishedCourse } from "@/lib/catalog";
+import { formatPrice, hoursLabel } from "@/lib/courses";
+import { getSettings, providerStatement } from "@/lib/settings";
 
 export async function generateMetadata(
   props: PageProps<"/courses/[slug]">,
 ): Promise<Metadata> {
   const { slug } = await props.params;
-  const course = getCourse(slug);
+  const course = await getPublishedCourse(slug);
   return course
     ? { title: course.title, description: course.summary }
     : { title: "Course not found" };
@@ -17,10 +19,15 @@ export async function generateMetadata(
 
 export default async function CoursePage(props: PageProps<"/courses/[slug]">) {
   const { slug } = await props.params;
-  const course = getCourse(slug);
+  const course = await getPublishedCourse(slug);
   if (!course) notFound();
 
-  const related = courses
+  const settings = await getSettings();
+  const statements = [course.category, ...(course.alsoFor ?? [])].map((p) => ({
+    p,
+    text: providerStatement(settings, p, course.units),
+  }));
+  const related = (await getCatalog())
     .filter((c) => c.category === course.category && c.slug !== course.slug)
     .slice(0, 3);
 
@@ -37,8 +44,8 @@ export default async function CoursePage(props: PageProps<"/courses/[slug]">) {
           <p className="mt-4 max-w-2xl text-lg text-muted">{course.summary}</p>
           <dl className="mt-6 flex flex-wrap gap-x-8 gap-y-3 text-sm">
             {[
-              ["CEUs", course.units],
-              ["Duration", `${course.hours} hours`],
+              ["Contact hours", course.units],
+              ["For", [course.category, ...(course.alsoFor ?? [])].join(", ")],
               ["Level", course.level],
               ["Instructor", course.instructor],
             ].map(([k, v]) => (
@@ -88,13 +95,23 @@ export default async function CoursePage(props: PageProps<"/courses/[slug]">) {
 
         <aside className="lg:sticky lg:top-24 lg:self-start">
           <div className="rounded-xl border border-line p-6 shadow-sm">
-            <div className="text-3xl font-bold">{formatPrice(course.price)}</div>
+            <div className="text-3xl font-bold">{course.price === 0 ? "Free" : formatPrice(course.price)}</div>
             <p className="mt-1 text-sm text-muted">
-              {course.units} CEUs · certificate included
+              {hoursLabel(course.units)} · certificate included
             </p>
             <div className="mt-6">
               <CourseEnrollCta course={course} />
             </div>
+            <ul className="mt-6 space-y-2 border-t border-line pt-4 text-xs text-muted">
+              {statements.map(({ p, text }) => (
+                <li key={p}>
+                  {text ? `${settings.providerName}. ${text}` : `${p}: provider approval pending. This course can't be used for ${p} renewal yet.`}
+                </li>
+              ))}
+            </ul>
+            <Link href="/refund-policy" className="mt-3 inline-block text-xs text-brand hover:underline">
+              Refund policy
+            </Link>
           </div>
         </aside>
       </div>

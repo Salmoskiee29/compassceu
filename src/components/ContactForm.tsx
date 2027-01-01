@@ -5,6 +5,7 @@ import { Field } from "./EnrollForm";
 import { type FieldErrors, validateContact } from "@/lib/validation";
 
 export function ContactForm() {
+  const [failure, setFailure] = useState("");
   const [errors, setErrors] = useState<FieldErrors>({});
   const [status, setStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
 
@@ -23,7 +24,9 @@ export function ContactForm() {
         body: JSON.stringify(data),
       });
       if (!res.ok) {
-        setErrors((await res.json()).errors ?? {});
+        const body = await res.json();
+        setErrors(body.errors ?? {});
+        setFailure(body.error ?? "");
         setStatus("error");
         return;
       }
@@ -37,7 +40,7 @@ export function ContactForm() {
     return (
       <div className="rounded-xl bg-brand-soft p-6">
         <p className="font-semibold text-brand">Message sent!</p>
-        <p className="mt-1 text-sm text-muted">We&apos;ll get back to you within one business day.</p>
+        <p className="mt-1 text-sm text-muted">We&apos;ll reply by email.</p>
       </div>
     );
   }
@@ -48,6 +51,12 @@ export function ContactForm() {
         <Field label="Name" name="name" error={errors.name} />
         <Field label="Email" name="email" type="email" error={errors.email} />
       </div>
+      <div className="hidden" aria-hidden="true">
+        <label>
+          Leave this empty
+          <input name="website" tabIndex={-1} autoComplete="off" />
+        </label>
+      </div>
       <Field label="Message" name="message" textarea error={errors.message} />
       <button
         type="submit"
@@ -57,7 +66,7 @@ export function ContactForm() {
         {status === "sending" ? "Sending…" : "Send message"}
       </button>
       {status === "error" && !Object.keys(errors).length && (
-        <p className="text-sm text-red-600">Something went wrong. Please try again.</p>
+        <p className="text-sm text-red-600">{failure || "Something went wrong. Please try again."}</p>
       )}
     </form>
   );

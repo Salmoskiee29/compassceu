@@ -1,14 +1,15 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { isSupabaseConfigured, notConfiguredMessage } from "@/lib/supabase/env";
+import { siteOrigin } from "@/lib/site-url";
 import { createClient } from "@/lib/supabase/server";
 import {
   type FieldErrors,
   type ProfileInput,
+  isEmail,
   safeNext,
   validateProfile,
   validateSignUp,
@@ -24,14 +25,6 @@ export type FormState =
   | undefined;
 
 const str = (formData: FormData, key: string) => String(formData.get(key) ?? "").trim();
-
-async function siteOrigin() {
-  if (process.env.NEXT_PUBLIC_SITE_URL) return process.env.NEXT_PUBLIC_SITE_URL.replace(/\/$/, "");
-  const h = await headers();
-  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
-  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
-  return `${proto}://${host}`;
-}
 
 export async function signIn(_prev: FormState, formData: FormData): Promise<FormState> {
   if (!isSupabaseConfigured) return { error: notConfiguredMessage };
@@ -75,6 +68,7 @@ export async function signUp(_prev: FormState, formData: FormData): Promise<Form
   };
 
   const fieldErrors = validateSignUp(input);
+  if (formData.get("terms") !== "on") fieldErrors.terms = "Please accept the terms to create an account.";
   if (Object.keys(fieldErrors).length) return { fieldErrors, values };
 
   const next = safeNext(formData.get("next"));
@@ -87,6 +81,7 @@ export async function signUp(_prev: FormState, formData: FormData): Promise<Form
         full_name: input.full_name,
         profession: input.profession,
         license_number: input.license_number,
+        terms_accepted: "true",
       },
       emailRedirectTo: `${await siteOrigin()}/auth/callback?next=${encodeURIComponent(next)}`,
     },
@@ -141,4 +136,36 @@ export async function updateProfile(_prev: FormState, formData: FormData): Promi
 
   revalidatePath("/", "layout");
   return { message: "Profile saved.", values };
+}
+
+export async function requestPasswordReset(_prev: FormState, formData: FormData): Promise<FormState> {
+  if (!isSupabaseConfigured) return { error: notConfiguredMessage };
+  const email = str(formData, "email");
+  if (!isEmail(email)) return { error: "Please enter a valid email.", values: { email } };
+
+  const supabase = await createClient();
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: `${await siteOrigin()}/auth/callback?next=/reset-password`,
+  });
+  if (error) {
+    console.error("[password reset]", error.message);
+    if (error.status === 429) return { error: "Please wait a minute before asking for another link.", values: { email } };
+    if ((error.status ?? 500) >= 500) return { error: "We couldn't send the email. Please try again shortly.", values: { email } };
+  }
+  // Same answer whether or not the account exists, so this form can't be used to look up emails.
+  return { message: `If ${email} has an account, we sent a link to reset the password. Check your spam folder too.` };
+}
+
+export async function updatePassword(_prev: FormState, formData: FormData): Promise<FormState> {
+  await requireUser("/reset-password");
+  const password = String(formData.get("password") ?? "");
+  if (password.length < 8) return { fieldErrors: { password: "Use at least 8 characters." } };
+  if (password !== String(formData.get("confirm") ?? "")) return { fieldErrors: { confirm: "The passwords don't match." } };
+
+  const supabase = await createClient();
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) return { error: error.message };
+  // Sign out every other device that may still be using the old password.
+  await supabase.auth.signOut({ scope: "others" });
+  redirect("/dashboard?password=1");
 }

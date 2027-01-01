@@ -36,6 +36,9 @@ export function StatusBadge({ status }: { status: string }) {
   const styles: Record<string, string> = {
     paid: "bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300",
     refunded: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300",
+    published: "bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300",
+    revoked: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300",
+    new: "bg-brand-soft text-brand",
     admin: "bg-brand-soft text-brand",
     passed: "bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300",
     failed: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300",

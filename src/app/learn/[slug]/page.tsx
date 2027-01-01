@@ -3,22 +3,22 @@ import Link from "next/link";
 import { LessonList } from "@/components/LessonList";
 import { ProgressBar } from "@/components/ProgressBar";
 import { loadCourseForLearner } from "@/lib/course-access";
-import { getCourse } from "@/lib/courses";
+import { getCourse } from "@/lib/catalog";
 import { formatDate } from "@/lib/learning";
 
 export async function generateMetadata(props: PageProps<"/learn/[slug]">): Promise<Metadata> {
   const { slug } = await props.params;
-  return { title: getCourse(slug)?.title ?? "Course" };
+  return { title: (await getCourse(slug))?.title ?? "Course" };
 }
 
 export default async function LearnCoursePage(props: PageProps<"/learn/[slug]">) {
   const { slug } = await props.params;
   const { welcome } = await props.searchParams;
-  const { course, lessons, done, allDone, certificate } = await loadCourseForLearner(slug, `/learn/${slug}`);
+  const { course, lessons, done, allDone, certificate, passedQuiz } = await loadCourseForLearner(slug, `/learn/${slug}`);
 
   const doneCount = lessons.filter((l) => done.has(l.id)).length;
   const next = lessons.find((l) => !done.has(l.id));
-  const pct = certificate ? 100 : (doneCount / lessons.length) * 100;
+  const pct = certificate ? 100 : (doneCount / Math.max(1, lessons.length)) * 100;
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-12">
@@ -75,28 +75,24 @@ export default async function LearnCoursePage(props: PageProps<"/learn/[slug]">)
               <>
                 <p className="font-semibold">{next ? (doneCount ? "Keep going" : "Ready to start?") : "All lessons done"}</p>
                 <p className="mt-1 text-sm text-muted">
-                  {next ? `Next up: ${next.title}` : "Take the final assessment to earn your certificate."}
+                  {next ? `Next up: ${next.title}` : passedQuiz ? "You passed. Evaluate the course to get your certificate." : "Take the final assessment to earn your certificate."}
                 </p>
                 <Link
-                  href={next ? `/learn/${slug}/${next.id}` : `/learn/${slug}/quiz`}
+                  href={next ? `/learn/${slug}/${next.id}` : `/learn/${slug}/${passedQuiz ? "evaluation" : "quiz"}`}
                   className="mt-5 block rounded-lg bg-navy-solid py-3 text-center font-semibold text-white hover:bg-navy-solid-hover"
                 >
-                  {next ? (doneCount ? "Continue" : "Start first lesson") : "Take assessment"}
+                  {next ? (doneCount ? "Continue" : "Start first lesson") : passedQuiz ? "Evaluate course" : "Take assessment"}
                 </Link>
               </>
             )}
             <dl className="mt-6 space-y-2 border-t border-line pt-4 text-sm">
               <div className="flex justify-between">
-                <dt className="text-muted">CEUs</dt>
+                <dt className="text-muted">Contact hours</dt>
                 <dd className="font-medium">{course.units}</dd>
               </div>
               <div className="flex justify-between">
-                <dt className="text-muted">Duration</dt>
-                <dd className="font-medium">{course.hours} hours</dd>
-              </div>
-              <div className="flex justify-between">
                 <dt className="text-muted">Instructor</dt>
-                <dd className="font-medium">{course.instructor}</dd>
+                <dd className="text-right font-medium">{course.instructor}</dd>
               </div>
             </dl>
           </div>

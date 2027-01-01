@@ -13,7 +13,7 @@ import {
   PER_PAGE,
   type EnrollmentRow,
 } from "@/lib/admin-data";
-import { courses, getCourse } from "@/lib/courses";
+import { courseTitles, getAllCourses } from "@/lib/catalog";
 
 export const metadata: Metadata = { title: "Enrollments" };
 
@@ -21,7 +21,7 @@ export default async function AdminEnrollmentsPage(props: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   await requireAdmin("/admin/enrollments");
-  const description = "Every course purchase. Refunding removes the learner's access to that course.";
+  const description = "Every course purchase. Refunding removes access to that course and revokes its certificate.";
 
   const db = adminDb();
   if (!db) return <><PageHeader title="Enrollments" description={description} /><NotConnected /></>;
@@ -31,7 +31,8 @@ export default async function AdminEnrollmentsPage(props: {
   const rawStatus = one(sp.status);
   const status = rawStatus === "paid" || rawStatus === "refunded" ? rawStatus : undefined;
   const rawCourse = one(sp.course);
-  const course = rawCourse && getCourse(rawCourse) ? rawCourse : undefined;
+  const [courses, title] = await Promise.all([getAllCourses(), courseTitles()]);
+  const course = courses.some((c) => c.slug === rawCourse) ? rawCourse : undefined;
 
   let query = db
     .from("enrollments")
@@ -99,14 +100,14 @@ export default async function AdminEnrollmentsPage(props: {
                   </Link>
                   {p?.full_name && p.email && <div className="text-xs text-muted">{p.email}</div>}
                 </Td>
-                <Td>{getCourse(e.course_slug)?.title ?? e.course_slug}</Td>
+                <Td>{title(e.course_slug)}</Td>
                 <Td>{formatCents(e.amount_cents)}</Td>
                 <Td className="font-mono text-xs">{e.payment_ref ?? "—"}</Td>
                 <Td>
                   <StatusBadge status={e.status} />
                 </Td>
                 <Td>
-                  <EnrollmentAction id={e.id} status={e.status} />
+                  <EnrollmentAction id={e.id} status={e.status} paymentRef={e.payment_ref} amount={e.amount_cents} />
                 </Td>
               </tr>
             );

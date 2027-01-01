@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { AddToCartButton } from "@/components/AddToCartButton";
-import { type Course, type Topic, formatPrice, topics } from "@/lib/courses";
+import { type Course, type Topic, formatPrice, hoursLabel, topics } from "@/lib/courses";
 
 type Group = { key: string; label: string; courses: Course[] };
 
@@ -29,8 +29,8 @@ export function CourseTable({ courses, cartIds }: { courses: Course[]; cartIds: 
 
     const out: Group[] = [];
     if (topic === "All" && !q) {
-      const free = list.filter((c) => c.isFree);
-      const fresh = list.filter((c) => c.isNew && !c.isFree);
+      const free = list.filter((c) => c.price === 0);
+      const fresh = list.filter((c) => c.isNew && c.price !== 0);
       if (free.length) out.push({ key: "free", label: "Free courses", courses: free.sort(byTitle) });
       if (fresh.length) out.push({ key: "new", label: "New courses", courses: fresh.sort(byTitle) });
     }
@@ -97,7 +97,7 @@ export function CourseTable({ courses, cartIds }: { courses: Course[]; cartIds: 
         <div className="hidden grid-cols-[72px_1fr_80px_80px_96px] items-center gap-4 border-b border-line bg-surface px-5 py-3 text-xs font-semibold uppercase tracking-wider text-muted md:grid">
           <span>#</span>
           <span>Course title</span>
-          <span className="text-center">Credits</span>
+          <span className="text-center">Hours</span>
           <span className="text-right">Price</span>
           <span className="text-right">Add</span>
         </div>
@@ -144,7 +144,7 @@ export function CourseTable({ courses, cartIds }: { courses: Course[]; cartIds: 
                     <Title course={c} />
                     <div className="mt-2 flex items-center justify-between gap-3">
                       <p className="text-xs text-muted">
-                        <span className="font-mono">#{c.code}</span> · {c.units} credit{c.units === 1 ? "" : "s"}
+                        <span className="font-mono">#{c.code}</span> · {hoursLabel(c.units)}
                       </p>
                       <div className="flex items-center gap-3">
                         <Price course={c} />

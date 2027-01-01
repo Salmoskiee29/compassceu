@@ -1,20 +1,26 @@
 import { setEnrollmentStatus } from "@/app/actions/admin";
+import { formatPrice } from "@/lib/courses";
 import { ConfirmSubmit } from "./ConfirmSubmit";
 
-/** "Mark refunded" / "Restore" button for one enrollment. */
-export function EnrollmentAction({ id, status }: { id: string; status: string }) {
+/** "Refund" / "Restore" button for one enrollment. Card payments are refunded through Stripe. */
+export function EnrollmentAction({ id, status, paymentRef, amount }: { id: string; status: string; paymentRef: string | null; amount: number }) {
+  const card = Boolean(paymentRef?.startsWith("pi_")) && amount > 0;
   return status === "paid" ? (
     <form action={setEnrollmentStatus.bind(null, id, "refunded")}>
       <ConfirmSubmit
         tone="danger"
-        confirmText="Mark this enrollment refunded? The learner loses access to the course. (No money is moved — checkout is still in test mode.)"
+        confirmText={
+          card
+            ? `Refund ${formatPrice(amount / 100)} to the learner's card? They lose access to this course and its certificate is revoked. This can't be undone.`
+            : "Remove access to this course? Its certificate is revoked. No card was charged, so no money moves."
+        }
       >
-        Mark refunded
+        {card ? "Refund" : "Remove access"}
       </ConfirmSubmit>
     </form>
   ) : (
     <form action={setEnrollmentStatus.bind(null, id, "paid")}>
-      <ConfirmSubmit confirmText="Restore this enrollment? The learner gets course access back.">Restore</ConfirmSubmit>
+      <ConfirmSubmit confirmText="Give access back? The learner isn't charged again.">Restore access</ConfirmSubmit>
     </form>
   );
 }

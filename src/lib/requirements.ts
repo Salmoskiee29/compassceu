@@ -31,12 +31,4 @@ export const requirements: Record<
       "No more than 24 of the 48 hours may be completed online.",
     ],
   },
-  HHA: {
-    board: "California Department of Public Health (CDPH)",
-    summary: "24 hours of in-service training every 2 years.",
-    points: [
-      "At least 12 hours in each year of the certification period.",
-      "Check with CDPH and your employer before using online hours toward renewal.",
-    ],
-  },
 };

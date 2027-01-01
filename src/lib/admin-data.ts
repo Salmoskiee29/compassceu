@@ -2,10 +2,10 @@
 // key (bypasses RLS), so only call it from /admin pages and admin Server Actions,
 // after requireAdmin(). Never import from a Client Component.
 
+import "server-only";
 import { cache } from "react";
 import { formatPrice } from "./courses";
-import { createAdminClient } from "./supabase/admin";
-import { isSupabaseConfigured } from "./supabase/env";
+import { createAdminClient, hasAdminDb } from "./supabase/admin";
 
 export type EnrollmentRow = {
   id: string;
@@ -22,10 +22,13 @@ export type CertificateRow = {
   id: string;
   user_id: string;
   course_slug: string;
+  course_title: string | null;
   holder_name: string;
   license_number: string | null;
   ceus: number;
   issued_at: string;
+  revoked_at: string | null;
+  revoke_reason: string | null;
 };
 
 export type Person = {
@@ -39,12 +42,6 @@ export type Person = {
 };
 
 export const PER_PAGE = 50;
-
-/** True when both the Supabase URL and the secret key are in the environment. */
-export function hasAdminDb() {
-  const secret = process.env.SUPABASE_SECRET_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY;
-  return isSupabaseConfigured && Boolean(secret);
-}
 
 /** Secret-key client, or null when Supabase isn't set up yet (pages show a notice). */
 export function adminDb() {
@@ -92,7 +89,7 @@ export function formatCents(cents: number) {
 }
 
 export function formatDateTime(iso: string) {
-  return new Date(iso).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
+  return new Date(iso).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Los_Angeles" });
 }
 
 /** First value of a search param. */
@@ -106,3 +103,10 @@ export function pageFrom(v: string | string[] | undefined) {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
+
+/** One CSV cell. Values that a spreadsheet would run as a formula are neutralized. */
+export function csvCell(v: unknown) {
+  let s = v === null || v === undefined ? "" : String(v);
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return `"${s.replace(/"/g, '""')}"`;
+}

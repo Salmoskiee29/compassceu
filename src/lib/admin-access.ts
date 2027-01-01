@@ -1,12 +1,7 @@
 /**
- * Admin login switch — kept in its own tiny module so the proxy can import it.
+ * Admin login switch, kept in its own tiny module so the proxy can import it.
  *
- * For now /admin is OPEN (no login) while developing locally with `npm run dev`.
- * Production builds (Netlify, `next start`) still require a signed-in admin,
- * unless ADMIN_OPEN=true is set. Don't set that on the public site: the admin
- * shows learner emails and can refund enrollments.
- *
- * When the admin login is ready, delete the NODE_ENV check so it's always required.
+ * /admin opens without login only under `npm run dev` on your own computer.
+ * Every production build requires a signed-in admin; nothing can turn that off.
  */
-export const adminLoginRequired =
-  process.env.NODE_ENV === "production" && process.env.ADMIN_OPEN !== "true";
+export const adminLoginRequired = process.env.NODE_ENV === "production";

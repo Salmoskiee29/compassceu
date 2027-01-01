@@ -1,79 +1,75 @@
 # CompassCEU
 
-Continuing-education platform for California RNs, LVNs, CNAs and HHAs.
-Next.js 16 (App Router) · Tailwind 4 · Supabase (Auth + Postgres).
-
-## What works (learner side)
-
-| Flow | Route |
-| --- | --- |
-| Create account / sign in / sign out | `/create-account`, `/sign-in` |
-| Course catalog & detail | `/courses`, `/courses/[slug]` |
-| **Mock checkout** (test mode, no charge) | `/checkout/[slug]` |
-| My Courses dashboard (progress, CEUs, certificates) | `/dashboard` |
-| Lesson player with saved progress | `/learn/[slug]`, `/learn/[slug]/[lesson]` |
-| Final assessment (graded on the server, 70% to pass, unlimited retakes) | `/learn/[slug]/quiz` |
-| Certificate — auto-issued on pass, printable / Save as PDF | `/certificates/[id]` |
-| Public certificate verification | `/verify` |
-| Profile (name + CA license no. shown on certificates) | `/account` |
-
-Learner-only pages redirect to `/sign-in` and come back afterwards.
+Continuing-education platform for California RNs, LVNs and CNAs.
+Next.js 16 (App Router) · Tailwind 4 · Supabase (Auth + Postgres + Storage) · Stripe · Resend.
 
 ## Run it locally
 
-1. **Install**
-   ```bash
-   npm install
-   ```
-2. **Create a Supabase project** (free) at https://supabase.com/dashboard.
-3. **Create the tables:** Supabase → SQL Editor → New query → paste `supabase/schema.sql` → **Run**.
-4. **Env vars:** open `.env.local` and paste your keys from
-   Supabase → Project Settings → **API Keys** (Project URL, publishable key, secret key).
-5. **Auth settings** (Supabase → Authentication):
-   - *URL Configuration* → Site URL `http://localhost:3000`, and add `http://localhost:3000/auth/callback` to Redirect URLs.
-   - Optional for faster testing: *Sign In / Providers → Email* → turn off **Confirm email** so new accounts sign in immediately.
-6. **Start**
-   ```bash
-   npm run dev
-   ```
-   Open http://localhost:3000. `COMING_SOON=false` shows the full site; remove it (or set `true`) to go back to the Coming Soon page.
+1. `npm install`
+2. Create a Supabase project, then run all of `supabase/schema.sql` in its SQL Editor. Run the whole file again after
+   every update; it keeps your data.
+3. Copy the names from `.env.example` into `.env.local` and fill in the Supabase keys.
+4. Supabase → Authentication → URL Configuration: Site URL `http://localhost:3000`, Redirect URL `http://localhost:3000/**`.
+5. `npm run dev`, then open http://localhost:3000/admin/launch.
 
-## Admin (`/admin`)
+Without Supabase keys, `npm run dev` shows the sample catalog only. `/admin` needs no login under `npm run dev`;
+every production build requires an admin.
 
-| Page | Route |
+## Make an admin
+
+Supabase → Authentication → Users → Add user (or sign up on the site), then run in the SQL Editor:
+
+```sql
+update public.profiles set role = 'admin'
+where id = (select id from auth.users where email = 'you@example.com');
+```
+
+Admins can sign in at `/sign-in?next=/admin` even in Coming Soon mode.
+
+## Add a real course
+
+1. **Instructors:** add the author.
+2. **Courses:** add a course, or import the sample outlines as drafts.
+3. Write the lessons, quiz, references and how the hours were computed. Use **Preview saved draft** to review.
+4. **Save and publish.** Each publish makes a permanent new version. Learners stay on the version they enrolled in.
+
+## How a learner finishes a course
+
+Lessons in order (with optional minimum reading time) → quiz → evaluation → certificate.
+
+## Payments
+
+| Setup | Paid checkout |
 | --- | --- |
-| Dashboard — learners, sales, certificates, top courses | `/admin` |
-| Learners list + learner detail (courses, progress, quiz attempts, make/remove admin) | `/admin/learners`, `/admin/learners/[id]` |
-| Enrollments — filter by status/course, mark refunded / restore | `/admin/enrollments` |
-| Certificates — search by ID, name or license no. | `/admin/certificates` |
-| Courses — catalog with enrollments, revenue and completion per course | `/admin/courses` |
+| `npm run dev` without Stripe keys | Test button, no charge |
+| Production without Stripe keys | Closed (free courses still work) |
+| `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET` | Stripe Checkout |
 
-**No login yet:** `/admin` is open while running `npm run dev`. Production builds still require a
-signed-in admin unless `ADMIN_OPEN=true` (don't set that on the public site). Switch lives in
-`src/lib/admin-access.ts`. Admin pages need `SUPABASE_SECRET_KEY` to show data.
+Stripe webhook address: `https://YOUR-DOMAIN/api/stripe/webhook`. Events: `checkout.session.completed`,
+`checkout.session.async_payment_succeeded`, `checkout.session.expired`, `charge.refunded`, `charge.dispute.created`.
+Refund single courses in Admin → Enrollments. A full refund made in Stripe also removes access.
 
-### Quick test
-Create account → open any course → **Enroll now** → *Complete test payment* → finish the 4 lessons → pass the assessment → **View certificate** → copy the ID into `/verify`.
+## Before launch
+
+Admin → **Launch checklist** checks most of this live. Also do these by hand:
+
+- [ ] Supabase email templates and SMTP (`supabase/email-templates.md`)
+- [ ] Supabase Site URL and Redirect URL set to the real domain
+- [ ] Supabase paid plan for daily backups, or your own regular export. Download the completion records (Admin → Certificates) monthly.
+- [ ] One full purchase with Stripe test keys, then one real purchase and refund
+- [ ] `COMING_SOON = "false"` in `netlify.toml`, then deploy
 
 ## Where things live
 
-- `src/lib/courses.ts` — catalog (titles, CEUs, USD prices — placeholders)
-- `src/lib/content.ts` — lesson text + quiz questions/answers (**sample content**, server-only)
-- `src/app/actions/` — Server Actions: auth, checkout, lesson progress, quiz grading, certificate issuing
-- `src/lib/supabase/` — Supabase clients (user-scoped, admin/secret, proxy session refresh)
-- `src/proxy.ts` — Coming Soon gate + session refresh + learner-page guard
-- `supabase/schema.sql` — tables, Row Level Security, signup trigger, `verify_certificate()`
+- `src/lib/catalog.ts` courses from the database · `src/lib/course-draft.ts` what a course needs before publishing
+- `src/lib/pricing.ts` cart prices · `src/lib/orders.ts` orders and Stripe · `src/lib/certificates.ts` certificates
+- `src/lib/settings.ts` provider numbers and contact details · `src/app/actions/` server actions
+- `supabase/schema.sql` tables, access rules and the money/access functions
 
-### Security notes
-- Learners can only **read** their own rows (RLS). Enrollments, progress, quiz attempts and certificates are
-  **written only by the server** with the secret key, so nobody can enroll for free or fake a certificate from the browser.
-- Quiz answers never reach the browser; grading happens in `submitQuiz`.
-- The public verify endpoint only exposes ID, holder name, course, CEUs and date.
+## Security notes
 
-## Before launch (not done yet)
-
-- [ ] Real payments — replace `completeTestCheckout` in `src/app/actions/learning.ts` (Stripe Checkout + webhook)
-- [ ] Real course content & quizzes from the client team (and BRN provider number in `src/lib/site.ts`)
-- [ ] Confirm prices (USD) and whether certificates should say CEUs or contact hours
-- [ ] Admin login (admin pages are open in dev — see `src/lib/admin-access.ts`) and course editing from the admin
-- [ ] Transactional emails (enrollment receipt, certificate issued)
+- Learners can only read their own rows. Enrollments, progress, orders and certificates are written only by the server.
+- Quiz answers and unpublished courses are never sent to the browser.
+- Prices are always recomputed on the server, and access is given only after Stripe confirms the full amount.
+- Accounts with enrollments, quiz results or certificates can't be deleted, because providers must keep records for 4 years.
+- Files added to lessons have random names but are public to anyone who has the link.

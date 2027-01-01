@@ -15,8 +15,7 @@ import {
   type CertificateRow,
   type EnrollmentRow,
 } from "@/lib/admin-data";
-import { getLessons, PASS_PERCENT } from "@/lib/content";
-import { getCourse } from "@/lib/courses";
+import { courseTitles, getAllCourses } from "@/lib/catalog";
 import { formatDate } from "@/lib/learning";
 
 export const metadata: Metadata = { title: "Learner" };
@@ -40,7 +39,7 @@ export default async function AdminLearnerPage(props: { params: Promise<{ id: st
       .select("id, user_id, course_slug, amount_cents, currency, payment_ref, status, created_at")
       .eq("user_id", id)
       .order("created_at", { ascending: false }),
-    db.from("lesson_progress").select("course_slug, lesson_id").eq("user_id", id),
+    db.from("lesson_progress").select("course_slug, lesson_id").eq("user_id", id).not("completed_at", "is", null),
     db
       .from("quiz_attempts")
       .select("id, course_slug, score, total, passed, created_at")
@@ -48,7 +47,7 @@ export default async function AdminLearnerPage(props: { params: Promise<{ id: st
       .order("created_at", { ascending: false }),
     db
       .from("certificates")
-      .select("id, user_id, course_slug, holder_name, license_number, ceus, issued_at")
+      .select("id, user_id, course_slug, course_title, holder_name, license_number, ceus, issued_at, revoked_at, revoke_reason")
       .eq("user_id", id)
       .order("issued_at", { ascending: false }),
   ]);
@@ -59,10 +58,11 @@ export default async function AdminLearnerPage(props: { params: Promise<{ id: st
   const progress = (progRes.data ?? []) as { course_slug: string; lesson_id: string }[];
   const attempts = (attRes.data ?? []) as Attempt[];
   const certificates = (certRes.data ?? []) as CertificateRow[];
-  const certBySlug = new Map(certificates.map((c) => [c.course_slug, c]));
-  const totalCeus = certificates.reduce((s, c) => s + Number(c.ceus), 0);
+  const certBySlug = new Map(certificates.filter((c) => !c.revoked_at).map((c) => [c.course_slug, c]));
+  const totalCeus = certificates.filter((c) => !c.revoked_at).reduce((s, c) => s + Number(c.ceus), 0);
   const spent = enrollments.filter((e) => e.status === "paid").reduce((s, e) => s + e.amount_cents, 0);
 
+  const [allCourses, title] = await Promise.all([getAllCourses(), courseTitles()]);
   const isAdminRole = person.role === "admin";
 
   return (
@@ -102,7 +102,7 @@ export default async function AdminLearnerPage(props: { params: Promise<{ id: st
         <Info label="CA license no." value={person.license_number ?? "—"} mono />
         <Info label="Signed up" value={formatDate(person.created_at)} />
         <Info label="Courses" value={String(enrollments.filter((e) => e.status === "paid").length)} />
-        <Info label="CEUs earned" value={totalCeus.toLocaleString("en-US")} />
+        <Info label="Contact hours" value={totalCeus.toLocaleString("en-US")} />
         <Info label="Total spent" value={formatCents(spent)} />
       </dl>
 
@@ -112,8 +112,7 @@ export default async function AdminLearnerPage(props: { params: Promise<{ id: st
       ) : (
         <Table head={["Course", "Enrolled", "Paid", "Progress", "Best quiz", "Certificate", "Status", ""]}>
           {enrollments.map((e) => {
-            const course = getCourse(e.course_slug);
-            const lessons = course ? getLessons(course) : [];
+            const lessons = allCourses.find((c) => c.slug === e.course_slug)?.modules ?? [];
             const done = progress.filter((p) => p.course_slug === e.course_slug).length;
             const best = attempts
               .filter((a) => a.course_slug === e.course_slug)
@@ -121,7 +120,7 @@ export default async function AdminLearnerPage(props: { params: Promise<{ id: st
             const cert = certBySlug.get(e.course_slug);
             return (
               <tr key={e.id}>
-                <Td>{course?.title ?? e.course_slug}</Td>
+                <Td>{title(e.course_slug)}</Td>
                 <Td className="whitespace-nowrap">{formatDate(e.created_at)}</Td>
                 <Td>{formatCents(e.amount_cents)}</Td>
                 <Td className="whitespace-nowrap">
@@ -133,7 +132,7 @@ export default async function AdminLearnerPage(props: { params: Promise<{ id: st
                   <StatusBadge status={e.status} />
                 </Td>
                 <Td>
-                  <EnrollmentAction id={e.id} status={e.status} />
+                  <EnrollmentAction id={e.id} status={e.status} paymentRef={e.payment_ref} amount={e.amount_cents} />
                 </Td>
               </tr>
             );
@@ -143,13 +142,13 @@ export default async function AdminLearnerPage(props: { params: Promise<{ id: st
 
       <h2 className="mt-10 font-display text-lg font-bold text-navy">Quiz attempts</h2>
       {attempts.length === 0 ? (
-        <p className="mt-3 text-sm text-muted">No quiz attempts yet. Passing score is {PASS_PERCENT}%.</p>
+        <p className="mt-3 text-sm text-muted">No quiz attempts yet.</p>
       ) : (
         <Table head={["Date", "Course", "Score", "Result"]}>
           {attempts.slice(0, 20).map((a) => (
             <tr key={a.id}>
               <Td className="whitespace-nowrap">{formatDateTime(a.created_at)}</Td>
-              <Td>{getCourse(a.course_slug)?.title ?? a.course_slug}</Td>
+              <Td>{title(a.course_slug)}</Td>
               <Td>
                 {a.score} / {a.total} ({Math.round((a.score / a.total) * 100)}%)
               </Td>

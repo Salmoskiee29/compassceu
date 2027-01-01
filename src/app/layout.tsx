@@ -29,7 +29,7 @@ export const metadata: Metadata = {
     template: "%s | CompassCEU",
   },
   description:
-    "Continuing education for California RNs, LVNs, CNAs, and home health aides (HHA).",
+    "Continuing education for California RNs, LVNs and CNAs.",
 };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {

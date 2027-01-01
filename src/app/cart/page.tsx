@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { clearCart } from "@/app/actions/cart";
 import { CartSummary } from "@/components/CartSummary";
+import { getOwnedSlugs } from "@/lib/learning";
+import { getOfferContext } from "@/lib/offers-data";
 import { getCurrentUser } from "@/lib/auth";
 import { readCart } from "@/lib/cart";
 import { quoteCart } from "@/lib/pricing";
@@ -9,8 +11,8 @@ import { quoteCart } from "@/lib/pricing";
 export const metadata: Metadata = { title: "Your cart" };
 
 export default async function CartPage() {
-  const [ids, user] = await Promise.all([readCart(), getCurrentUser()]);
-  const quote = quoteCart(ids);
+  const [ids, user, offers] = await Promise.all([readCart(), getCurrentUser(), getOfferContext()]);
+  const quote = quoteCart(ids, offers, user ? await getOwnedSlugs(user.id) : undefined);
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-12">
@@ -34,12 +36,16 @@ export default async function CartPage() {
             </form>
           </section>
           <aside className="space-y-3 md:col-span-2">
-            <Link
-              href="/checkout"
-              className="block rounded-xl bg-navy-solid py-3.5 text-center font-semibold text-white shadow-lg shadow-navy-solid/20 hover:bg-navy-solid-hover"
-            >
-              Continue to checkout
-            </Link>
+            {quote.courses.length === 0 ? (
+              <p className="rounded-xl border border-line p-4 text-center text-sm">You already own everything in your cart.</p>
+            ) : (
+              <Link
+                href="/checkout"
+                className="block rounded-xl bg-navy-solid py-3.5 text-center font-semibold text-white shadow-lg shadow-navy-solid/20 hover:bg-navy-solid-hover"
+              >
+                Continue to checkout
+              </Link>
+            )}
             {!user && (
               <p className="text-center text-xs text-muted">You&apos;ll sign in or create a free account first. Your cart is saved.</p>
             )}

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { type Course, formatPrice } from "@/lib/courses";
+import { type Course, formatPrice, hoursLabel } from "@/lib/courses";
 
 export function CourseCard({ course }: { course: Course }) {
   return (
@@ -19,9 +19,9 @@ export function CourseCard({ course }: { course: Course }) {
       <p className="mt-2 line-clamp-2 text-sm text-muted">{course.summary}</p>
       <div className="mt-auto flex items-center justify-between pt-5 text-sm">
         <span className="text-muted">
-          {course.units} CEUs · {course.hours} hrs
+          {hoursLabel(course.units)}
         </span>
-        <span className="font-semibold">{formatPrice(course.price)}</span>
+        <span className="font-semibold">{course.price === 0 ? "Free" : formatPrice(course.price)}</span>
       </div>
     </Link>
   );

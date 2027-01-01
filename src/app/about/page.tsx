@@ -39,8 +39,8 @@ export default function AboutPage() {
           <div>
             <h2 className="text-2xl font-bold">Who we serve</h2>
             <p className="mt-4 text-muted">
-              Registered nurses (RN), licensed vocational nurses (LVN), certified
-              nursing assistants (CNA), and home health aides (HHA) — plus the
+              Registered nurses (RN), licensed vocational nurses (LVN), and certified
+              nursing assistants (CNA), plus the
               hospitals, care facilities, and agencies that support their growth.
             </p>
           </div>

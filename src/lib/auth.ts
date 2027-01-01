@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { cache } from "react";
-import type { Category } from "./courses";
+import { categories, type Category } from "./courses";
 import { isSupabaseConfigured } from "./supabase/env";
 import { createClient } from "./supabase/server";
 
@@ -37,7 +37,7 @@ export const getProfile = cache(async (): Promise<Profile | null> => {
     id: user.id,
     email: user.email ?? "",
     full_name: data?.full_name || String(user.user_metadata?.full_name ?? ""),
-    profession: data?.profession ?? null,
+    profession: categories.find((c) => c === data?.profession) ?? null,
     license_number: data?.license_number ?? null,
   };
 });

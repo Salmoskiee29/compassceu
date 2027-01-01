@@ -92,7 +92,7 @@ export function CourseBrowser({
           <option value="title">Sort: A–Z</option>
           <option value="price-asc">Price: low to high</option>
           <option value="price-desc">Price: high to low</option>
-          <option value="units">Most CEUs</option>
+          <option value="units">Most hours</option>
         </select>
       </div>
 

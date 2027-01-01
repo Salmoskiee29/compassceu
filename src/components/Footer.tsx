@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { categories, categoryNames } from "@/lib/courses";
+import { getSettings } from "@/lib/settings";
 import { Logo } from "./Logo";
 
 const columns = [
@@ -30,7 +31,8 @@ const columns = [
   },
 ];
 
-export function Footer() {
+export async function Footer() {
+  const s = await getSettings();
   return (
     <footer className="mt-auto border-t border-line bg-surface">
       <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:grid-cols-2 lg:grid-cols-5">
@@ -45,8 +47,8 @@ export function Footer() {
             Online continuing education for California healthcare professionals.
           </p>
           <ul className="mt-5 space-y-1 text-sm text-muted">
-            <li>hello@compassceu.example</li>
-            <li>Mon–Fri, 9:00 AM – 5:00 PM</li>
+            {s.supportEmail && <li>{s.supportEmail}</li>}
+            {s.supportHours && <li>{s.supportHours}</li>}
           </ul>
         </div>
         {columns.map((col) => (
@@ -67,7 +69,11 @@ export function Footer() {
       <div className="border-t border-line">
         <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-5 text-xs text-muted sm:flex-row sm:justify-between">
           <p>© {new Date().getFullYear()} CompassCEU. All rights reserved.</p>
-          <p>California-based continuing education</p>
+          <p className="flex gap-4">
+            <Link href="/terms" className="hover:text-foreground">Terms</Link>
+            <Link href="/privacy" className="hover:text-foreground">Privacy</Link>
+            <Link href="/refund-policy" className="hover:text-foreground">Refunds</Link>
+          </p>
         </div>
       </div>
     </footer>

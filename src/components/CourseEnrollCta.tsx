@@ -29,7 +29,7 @@ export async function CourseEnrollCta({ course }: { course: Course }) {
         href={`/checkout/${course.slug}`}
         className="block rounded-lg bg-navy-solid py-3 text-center font-semibold text-white hover:bg-navy-solid-hover"
       >
-        Enroll now · {formatPrice(course.price)}
+        {course.price === 0 ? "Start free course" : `Enroll now · ${formatPrice(course.price)}`}
       </Link>
       {!user && (
         <p className="mt-3 text-center text-xs text-muted">

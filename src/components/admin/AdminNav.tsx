@@ -5,10 +5,17 @@ import { usePathname } from "next/navigation";
 
 const items = [
   { href: "/admin", label: "Dashboard" },
+  { href: "/admin/launch", label: "Launch checklist" },
+  { href: "/admin/courses", label: "Courses" },
+  { href: "/admin/instructors", label: "Instructors" },
+  { href: "/admin/offers", label: "Offers" },
   { href: "/admin/learners", label: "Learners" },
+  { href: "/admin/orders", label: "Orders" },
   { href: "/admin/enrollments", label: "Enrollments" },
   { href: "/admin/certificates", label: "Certificates" },
-  { href: "/admin/courses", label: "Courses" },
+  { href: "/admin/evaluations", label: "Evaluations" },
+  { href: "/admin/messages", label: "Messages" },
+  { href: "/admin/settings", label: "Settings" },
 ];
 
 export function AdminNav() {

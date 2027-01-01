@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Empty, NotConnected, PageHeader, Pagination, Table, Td, withParams } from "@/components/admin/AdminUi";
+import { Empty, NotConnected, PageHeader, Pagination, StatusBadge, Table, Td, withParams } from "@/components/admin/AdminUi";
 import { requireAdmin } from "@/lib/admin";
 import { adminDb, one, pageFrom, PER_PAGE, type CertificateRow } from "@/lib/admin-data";
-import { getCourse } from "@/lib/courses";
+import { courseTitles } from "@/lib/catalog";
+import { CertificateAction } from "@/components/admin/CertificateAction";
 import { formatDate } from "@/lib/learning";
 
 export const metadata: Metadata = { title: "Certificates" };
@@ -25,7 +26,7 @@ export default async function AdminCertificatesPage(props: {
 
   let query = db
     .from("certificates")
-    .select("id, user_id, course_slug, holder_name, license_number, ceus, issued_at", { count: "exact" })
+    .select("id, user_id, course_slug, course_title, holder_name, license_number, ceus, issued_at, revoked_at, revoke_reason", { count: "exact" })
     .order("issued_at", { ascending: false })
     .range((page - 1) * PER_PAGE, page * PER_PAGE - 1);
   if (q) query = query.or(`id.ilike.%${q}%,holder_name.ilike.%${q}%,license_number.ilike.%${q}%`);
@@ -35,11 +36,19 @@ export default async function AdminCertificatesPage(props: {
 
   const rows = (data ?? []) as CertificateRow[];
   const total = count ?? 0;
+  const title = await courseTitles();
   const lastPage = Math.max(1, Math.ceil(total / PER_PAGE));
 
   return (
     <>
       <PageHeader title="Certificates" description={description} aside={`${total} ${q ? "found" : "issued"}`} />
+
+      <p className="mt-4 text-sm">
+        <a href="/admin/certificates/export" className="font-medium text-brand hover:underline">
+          Download completion records (CSV)
+        </a>{" "}
+        <span className="text-muted">for board audits and your own 4-year backup.</span>
+      </p>
 
       <form method="get" className="mt-6 flex flex-wrap gap-3">
         <input
@@ -63,7 +72,7 @@ export default async function AdminCertificatesPage(props: {
       {rows.length === 0 ? (
         <Empty>{q ? `No certificates match “${q}”.` : "No certificates issued yet."}</Empty>
       ) : (
-        <Table head={["Certificate ID", "Holder", "License no.", "Course", "CEUs", "Issued"]}>
+        <Table head={["Certificate ID", "Holder", "License no.", "Course", "Hours", "Issued", "Status", ""]}>
           {rows.map((c) => (
             <tr key={c.id}>
               <Td className="font-mono text-xs">{c.id}</Td>
@@ -73,9 +82,14 @@ export default async function AdminCertificatesPage(props: {
                 </Link>
               </Td>
               <Td className="font-mono">{c.license_number ?? "—"}</Td>
-              <Td>{getCourse(c.course_slug)?.title ?? c.course_slug}</Td>
+              <Td>{c.course_title ?? title(c.course_slug)}</Td>
               <Td>{Number(c.ceus)}</Td>
               <Td className="whitespace-nowrap">{formatDate(c.issued_at)}</Td>
+              <Td>
+                <StatusBadge status={c.revoked_at ? "revoked" : "valid"} />
+                {c.revoke_reason && <div className="mt-1 max-w-48 text-xs text-muted">{c.revoke_reason}</div>}
+              </Td>
+              <Td>{!c.revoked_at && <CertificateAction id={c.id} />}</Td>
             </tr>
           ))}
         </Table>

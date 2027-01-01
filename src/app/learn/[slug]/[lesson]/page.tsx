@@ -3,26 +3,40 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { completeLesson } from "@/app/actions/learning";
 import { LessonList } from "@/components/LessonList";
-import { SubmitButton } from "@/components/ui";
-import { getLesson } from "@/lib/content";
+import { CompleteLesson } from "@/components/CompleteLesson";
+import { Markdown } from "@/components/Markdown";
+import { getCourse } from "@/lib/catalog";
 import { loadCourseForLearner } from "@/lib/course-access";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export async function generateMetadata(props: PageProps<"/learn/[slug]/[lesson]">): Promise<Metadata> {
-  const { slug, lesson } = await props.params;
-  const found = getLesson(slug, lesson);
-  return { title: found ? `${found.lesson.title} · ${found.course.title}` : "Lesson" };
+  const { slug } = await props.params;
+  return { title: (await getCourse(slug))?.title ?? "Lesson" };
 }
 
 export default async function LessonPage(props: PageProps<"/learn/[slug]/[lesson]">) {
   const { slug, lesson: lessonId } = await props.params;
-  const found = getLesson(slug, lessonId);
-  if (!found) notFound();
-
-  const { lessons, done, allDone, certificate, course } = await loadCourseForLearner(slug, `/learn/${slug}/${lessonId}`);
-  const { lesson, index } = found;
+  const { lessons, done, allDone, certificate, course, user } = await loadCourseForLearner(slug, `/learn/${slug}/${lessonId}`);
+  const index = lessons.findIndex((l) => l.id === lessonId);
+  if (index < 0) notFound();
+  const lesson = lessons[index];
   const prev = lessons[index - 1];
   const next = lessons[index + 1];
   const isDone = done.has(lesson.id);
+  const blockedBy = isDone ? undefined : lessons.slice(0, index).find((l) => !done.has(l.id));
+
+  // Opening the lesson starts its clock.
+  let secondsSpent = 0;
+  if (!isDone && !blockedBy) {
+    const { data, error } = await createAdminClient().rpc("touch_lesson", {
+      p_user: user.id,
+      p_slug: slug,
+      p_lesson: lesson.id,
+      p_open: true,
+    });
+    if (error) throw new Error(`Couldn't open the lesson: ${error.message}`);
+    secondsSpent = Number(data);
+  }
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10">
@@ -43,11 +57,26 @@ export default async function LessonPage(props: PageProps<"/learn/[slug]/[lesson
           </p>
           <h1 className="mt-2 font-display text-3xl font-bold text-navy">{lesson.title}</h1>
 
-          <div className="mt-6 space-y-4 leading-relaxed">
-            {lesson.body.map((p, i) => (
-              <p key={i}>{p}</p>
-            ))}
+          <div className="mt-6">
+            {blockedBy ? (
+              <p className="rounded-2xl border border-dashed border-line p-8 text-center">
+                🔒 Finish{" "}
+                <Link href={`/learn/${slug}/${blockedBy.id}`} className="font-medium text-brand hover:underline">
+                  {blockedBy.title}
+                </Link>{" "}
+                first.
+              </p>
+            ) : (
+              <Markdown>{lesson.body}</Markdown>
+            )}
           </div>
+
+          {!next && !blockedBy && course.references && (
+            <section className="mt-10 border-t border-line pt-6 text-sm">
+              <h2 className="mb-3 font-semibold text-navy">References</h2>
+              <Markdown>{course.references}</Markdown>
+            </section>
+          )}
 
           <div className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-line pt-6">
             {prev ? (
@@ -57,11 +86,20 @@ export default async function LessonPage(props: PageProps<"/learn/[slug]/[lesson
             ) : (
               <span />
             )}
-            <form action={completeLesson.bind(null, slug, lesson.id)}>
-              <SubmitButton pendingLabel="Saving…">
-                {isDone ? (next ? "Next lesson →" : "Go to assessment →") : next ? "Mark complete & continue →" : "Mark complete & take assessment →"}
-              </SubmitButton>
-            </form>
+            {!blockedBy && (
+              <CompleteLesson
+                key={lesson.id}
+                slug={slug}
+                lessonId={lesson.id}
+                done={isDone}
+                minSeconds={lesson.minMinutes * 60}
+                secondsSpent={secondsSpent}
+                action={completeLesson.bind(null, slug, lesson.id)}
+                label={
+                  isDone ? (next ? "Next lesson →" : "Go to assessment →") : next ? "Mark complete & continue →" : "Mark complete & take assessment →"
+                }
+              />
+            )}
           </div>
         </article>
 

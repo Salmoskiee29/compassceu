@@ -7,6 +7,7 @@ import { Hero } from "@/components/Hero";
 import { getProfile } from "@/lib/auth";
 import { readCart } from "@/lib/cart";
 import { type Category, categories } from "@/lib/courses";
+import { getOfferContext } from "@/lib/offers-data";
 import { comingSoon } from "@/lib/site";
 
 export const metadata: Metadata = comingSoon
@@ -18,20 +19,25 @@ export const metadata: Metadata = comingSoon
   : {
       title: { absolute: "CompassCEU — Continuing Education for California Healthcare Professionals" },
       description:
-        "Self-paced online CE courses for California RNs, LVNs, CNAs, and home health aides. Earn CEUs and download a verifiable certificate instantly.",
+        "Self-paced online CE courses for California RNs, LVNs, and CNAs, with verifiable certificates.",
     };
 
 const steps = [
   { title: "Create a free account", body: "Sign up in a minute and add your profession and license number." },
   { title: "Choose a course", body: "Browse by profession and enroll in the course that fits your renewal needs." },
   { title: "Learn at your pace", body: "Work through short, focused lessons on any device." },
-  { title: "Get certified", body: "Pass the assessment and download your verifiable certificate instantly." },
+  { title: "Get certified", body: "Pass the assessment, rate the course, and download your verifiable certificate instantly." },
 ];
 
 export default async function Home(props: PageProps<"/">) {
   if (comingSoon) return <ComingSoon />;
 
-  const [{ for: forParam }, profile, cartIds] = await Promise.all([props.searchParams, getProfile(), readCart()]);
+  const [{ for: forParam }, profile, cartIds, offers] = await Promise.all([
+    props.searchParams,
+    getProfile(),
+    readCart(),
+    getOfferContext(),
+  ]);
   const user = profile;
   const profession: Category =
     categories.find((c) => c === forParam) ?? profile?.profession ?? "RN";
@@ -40,7 +46,7 @@ export default async function Home(props: PageProps<"/">) {
     <>
       <Hero />
 
-      <CeCenter profession={profession} cartIds={cartIds} profile={profile} />
+      <CeCenter profession={profession} cartIds={cartIds} profile={profile} offers={offers} />
 
       {/* How it works */}
       <section className="theme-light bg-[#0b1a4a] text-white">
@@ -75,7 +81,7 @@ export default async function Home(props: PageProps<"/">) {
           <p className="text-xs font-semibold uppercase tracking-[0.3em] text-brand">For organizations</p>
           <h2 className="mt-3 font-display text-2xl font-bold text-navy">Training your whole team?</h2>
           <p className="mt-3 flex-1 text-muted">
-            Hospitals, home health agencies, care facilities, and schools can enroll staff in bulk at group rates.
+            Hospitals, care facilities, and schools can enroll staff in bulk at group rates.
           </p>
           <div>
             <Link
@@ -133,7 +139,7 @@ export default async function Home(props: PageProps<"/">) {
           </svg>
           <h2 className="font-display text-3xl font-bold sm:text-4xl">Ready to renew with confidence?</h2>
           <p className="mx-auto mt-3 max-w-xl text-white/80">
-            Start a course today and earn your CEUs on your own schedule.
+            Start a course today and learn on your own schedule.
           </p>
           <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
             <Link

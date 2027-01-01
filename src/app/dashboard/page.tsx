@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ProgressBar } from "@/components/ProgressBar";
 import { getProfile, requireUser } from "@/lib/auth";
-import { getLessons } from "@/lib/content";
-import { getCourse } from "@/lib/courses";
+import { courseTitles, getAllCourses, getCourseContent } from "@/lib/catalog";
+import { hoursLabel } from "@/lib/courses";
 import { formatDate } from "@/lib/learning";
 import { createClient } from "@/lib/supabase/server";
 
@@ -13,27 +13,33 @@ type Row = { course_slug: string };
 
 export default async function DashboardPage(props: PageProps<"/dashboard">) {
   await requireUser("/dashboard");
-  const { welcome } = await props.searchParams;
+  const { welcome, password } = await props.searchParams;
   const profile = await getProfile();
   const supabase = await createClient();
 
   const [enrollRes, progressRes, certRes] = await Promise.all([
-    supabase.from("enrollments").select("course_slug, created_at").eq("status", "paid").order("created_at", { ascending: false }),
-    supabase.from("lesson_progress").select("course_slug, lesson_id"),
-    supabase.from("certificates").select("id, course_slug, issued_at, ceus").order("issued_at", { ascending: false }),
+    supabase.from("enrollments").select("course_slug, course_version, created_at").eq("status", "paid").order("created_at", { ascending: false }),
+    supabase.from("lesson_progress").select("course_slug, lesson_id").not("completed_at", "is", null),
+    supabase.from("certificates").select("id, course_slug, course_title, issued_at, ceus").is("revoked_at", null).order("issued_at", { ascending: false }),
   ]);
 
-  const enrollments = (enrollRes.data ?? []) as (Row & { created_at: string })[];
+  const enrollments = (enrollRes.data ?? []) as (Row & { course_version: number | null; created_at: string })[];
   const progress = (progressRes.data ?? []) as (Row & { lesson_id: string })[];
-  const certificates = (certRes.data ?? []) as (Row & { id: string; issued_at: string; ceus: number })[];
+  const certificates = (certRes.data ?? []) as (Row & { id: string; course_title: string | null; issued_at: string; ceus: number })[];
 
   const certBySlug = new Map(certificates.map((c) => [c.course_slug, c]));
   const totalCeus = certificates.reduce((sum, c) => sum + Number(c.ceus), 0);
 
-  const items = enrollments.flatMap((e) => {
-    const course = getCourse(e.course_slug);
+  const [all, title] = await Promise.all([getAllCourses(), courseTitles()]);
+  const contents = await Promise.all(
+    enrollments.map((e) => {
+      const version = e.course_version ?? all.find((c) => c.slug === e.course_slug)?.version;
+      return version ? getCourseContent(e.course_slug, version) : null;
+    }),
+  );
+  const items = contents.flatMap((course) => {
     if (!course) return [];
-    const lessons = getLessons(course);
+    const lessons = course.lessons;
     const done = new Set(progress.filter((p) => p.course_slug === course.slug).map((p) => p.lesson_id));
     const next = lessons.find((l) => !done.has(l.id));
     const cert = certBySlug.get(course.slug);
@@ -56,6 +62,12 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
         </Link>
       </div>
 
+      {password && (
+        <p className="mt-6 rounded-xl border border-green-600/30 bg-green-500/10 p-4 text-sm font-medium text-green-700 dark:text-green-400">
+          ✓ Your password was changed.
+        </p>
+      )}
+
       {welcome && (
         <div className="mt-6 rounded-xl border border-green-600/30 bg-green-500/10 p-4 text-sm">
           <p className="font-semibold text-green-700 dark:text-green-400">Order complete — you&apos;re enrolled! 🎉</p>
@@ -67,7 +79,7 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
         {[
           ["Enrolled", items.length],
           ["Completed", certificates.length],
-          ["CEUs earned", totalCeus],
+          ["Contact hours", totalCeus],
         ].map(([label, value]) => (
           <div key={label} className="rounded-xl border border-line p-4 sm:p-5">
             <dt className="text-xs text-muted sm:text-sm">{label}</dt>
@@ -79,7 +91,7 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
       {items.length === 0 ? (
         <div className="mt-10 rounded-2xl border border-dashed border-line p-12 text-center">
           <p className="font-semibold">You haven&apos;t enrolled in a course yet.</p>
-          <p className="mt-1 text-sm text-muted">Find a course for your profession and start earning CEUs today.</p>
+          <p className="mt-1 text-sm text-muted">Find a course for your profession and start learning today.</p>
           <Link href="/courses" className="mt-6 inline-block rounded-lg bg-navy-solid px-6 py-3 font-semibold text-white hover:bg-navy-solid-hover">
             Browse courses
           </Link>
@@ -87,7 +99,7 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
       ) : (
         <ul className="mt-10 grid gap-6 md:grid-cols-2">
           {items.map(({ course, lessons, doneCount, next, cert }) => {
-            const pct = cert ? 100 : (doneCount / lessons.length) * 100;
+            const pct = cert ? 100 : (doneCount / Math.max(1, lessons.length)) * 100;
             const href = cert ? `/learn/${course.slug}` : next ? `/learn/${course.slug}/${next.id}` : `/learn/${course.slug}/quiz`;
             const cta = cert ? "Review course" : doneCount === 0 ? "Start course" : next ? "Continue" : "Take assessment";
             return (
@@ -108,7 +120,7 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
                   </Link>
                 </h2>
                 <p className="mt-1 text-sm text-muted">
-                  {course.units} CEUs · {course.hours} hours
+                  {hoursLabel(course.units)}
                 </p>
                 <div className="mt-4">
                   <ProgressBar value={pct} label={`${course.title} progress`} />
@@ -141,7 +153,7 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
                 <tr>
                   <th className="px-4 py-3 font-medium">Course</th>
                   <th className="px-4 py-3 font-medium">Certificate ID</th>
-                  <th className="px-4 py-3 font-medium">CEUs</th>
+                  <th className="px-4 py-3 font-medium">Hours</th>
                   <th className="px-4 py-3 font-medium">Issued</th>
                   <th className="px-4 py-3" />
                 </tr>
@@ -149,7 +161,7 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
               <tbody className="divide-y divide-line">
                 {certificates.map((c) => (
                   <tr key={c.id}>
-                    <td className="px-4 py-3">{getCourse(c.course_slug)?.title ?? c.course_slug}</td>
+                    <td className="px-4 py-3">{c.course_title ?? title(c.course_slug)}</td>
                     <td className="px-4 py-3 font-mono">{c.id}</td>
                     <td className="px-4 py-3">{Number(c.ceus)}</td>
                     <td className="px-4 py-3">{formatDate(c.issued_at)}</td>

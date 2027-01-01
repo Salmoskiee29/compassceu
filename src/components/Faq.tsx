@@ -1,11 +1,11 @@
 const faqs = [
   {
-    q: "What is a CEU?",
-    a: "A Continuing Education Unit is a measure of participation in an accredited professional development program. Many licensing boards require a set number of CEUs to renew your license.",
+    q: "What is a contact hour?",
+    a: "The unit licensing boards use to count continuing education. California RNs and LVNs need 30 contact hours every 2-year renewal period. Each course page shows its hours and our provider approval status for your profession.",
   },
   {
     q: "How do I get my certificate?",
-    a: "Once you complete all modules and pass the final assessment, your certificate is issued instantly and can be verified online using its certificate ID.",
+    a: "Finish the lessons, pass the final assessment and fill in a short evaluation. Your certificate is issued right away and can be verified online using its certificate ID.",
   },
   {
     q: "Can I learn at my own pace?",
@@ -13,7 +13,11 @@ const faqs = [
   },
   {
     q: "What payment methods do you accept?",
-    a: "We accept major credit and debit cards. Group rates are available for hospitals, agencies, and schools.",
+    a: "We accept major credit and debit cards through Stripe. Group rates are available for hospitals, agencies, and schools.",
+  },
+  {
+    q: "Do you have courses for home health aides?",
+    a: "Not at the moment. California's renewal form says home health aides may not complete their hours online, so we only list courses for RNs, LVNs and CNAs.",
   },
 ];
 

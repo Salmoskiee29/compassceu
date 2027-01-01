@@ -1,24 +1,31 @@
 import Link from "next/link";
 import type { Profile } from "@/lib/auth";
 import { type Category, categories, categoryNames } from "@/lib/courses";
-import { offersFor } from "@/lib/offers";
+import { countsFor } from "@/lib/courses";
+import type { OfferContext } from "@/lib/offers";
 import { requirements } from "@/lib/requirements";
 import { CourseTable } from "./CourseTable";
 import { BundleCard, DesignDealCard, MembershipCard } from "./OfferCards";
 
-const plural: Record<Category, string> = { RN: "RNs", LVN: "LVNs", CNA: "CNAs", HHA: "Home Health Aides" };
+const plural: Record<Category, string> = { RN: "RNs", LVN: "LVNs", CNA: "CNAs" };
 
 /** Catalog-style CE hub: sidebar + offers + course list for one profession. */
 export function CeCenter({
   profession,
   cartIds,
   profile,
+  offers,
 }: {
   profession: Category;
   cartIds: string[];
   profile: Profile | null;
+  offers: OfferContext;
 }) {
-  const { state, specialty, courses } = offersFor(profession);
+  const bundles = offers.bundles.filter((b) => b.professions.includes(profession));
+  const state = bundles.filter((b) => b.kind === "state");
+  const specialty = bundles.filter((b) => b.kind === "specialty");
+  const courses = offers.courses.filter((c) => countsFor(c, profession));
+  const hasOffers = bundles.length > 0 || offers.membership !== null || offers.dealEnabled;
   const inCart = (id: string) => cartIds.includes(id);
   const req = requirements[profession];
 
@@ -117,13 +124,14 @@ export function CeCenter({
               <ProfessionTabs active={profession} />
             </div>
 
-            <SectionTitle>State compliance offers</SectionTitle>
+            {!hasOffers && <p className="mt-6 text-muted">No special offers right now. See the course list below.</p>}
+            {(state.length > 0 || offers.membership || offers.dealEnabled) && <SectionTitle>License renewal offers</SectionTitle>}
             <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
               {state.map((b) => (
-                <BundleCard key={b.slug} bundle={b} inCart={inCart(`b:${b.slug}`)} />
+                <BundleCard key={b.slug} bundle={b} courses={offers.courses} inCart={inCart(`b:${b.slug}`)} />
               ))}
-              <MembershipCard inCart={inCart("m:all-access")} />
-              <DesignDealCard />
+              {offers.membership && <MembershipCard membership={offers.membership} courses={offers.courses} inCart={inCart("m:all-access")} />}
+              {offers.dealEnabled && <DesignDealCard />}
             </div>
 
             {specialty.length > 0 && (
@@ -131,7 +139,7 @@ export function CeCenter({
                 <SectionTitle>Specialty offers</SectionTitle>
                 <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
                   {specialty.map((b) => (
-                    <BundleCard key={b.slug} bundle={b} inCart={inCart(`b:${b.slug}`)} />
+                    <BundleCard key={b.slug} bundle={b} courses={offers.courses} inCart={inCart(`b:${b.slug}`)} />
                   ))}
                 </div>
               </>

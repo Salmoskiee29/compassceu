@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
-import { signIn, signUp, updateProfile } from "@/app/actions/auth";
+import { requestPasswordReset, signIn, signUp, updatePassword, updateProfile } from "@/app/actions/auth";
 import type { Profile } from "@/lib/auth";
 import { ProfessionSelect, SubmitButton, TextField } from "./ui";
 
@@ -21,6 +22,11 @@ export function SignInForm({ next }: { next: string }) {
       <input type="hidden" name="next" value={next} />
       <TextField label="Email" name="email" type="email" autoComplete="email" defaultValue={state?.values?.email} />
       <TextField label="Password" name="password" type="password" autoComplete="current-password" />
+      <p className="text-right text-sm">
+        <Link href="/forgot-password" className="font-medium text-brand hover:underline">
+          Forgot your password?
+        </Link>
+      </p>
       <FormError message={state?.error} />
       <SubmitButton pendingLabel="Signing in…" className="w-full">
         Sign in
@@ -73,6 +79,23 @@ export function SignUpForm({ next }: { next: string }) {
           placeholder="e.g. 95012345"
         />
       </div>
+      <div>
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" name="terms" className="mt-1" aria-invalid={!!e.terms} />
+          <span>
+            I agree to the{" "}
+            <Link href="/terms" target="_blank" className="font-medium text-brand hover:underline">
+              Terms
+            </Link>{" "}
+            and{" "}
+            <Link href="/privacy" target="_blank" className="font-medium text-brand hover:underline">
+              Privacy Policy
+            </Link>
+            .
+          </span>
+        </label>
+        {e.terms && <p className="mt-1 text-xs text-red-600">{e.terms}</p>}
+      </div>
       <FormError message={state?.error} />
       <SubmitButton pendingLabel="Creating account…" className="w-full">
         Create account
@@ -108,6 +131,35 @@ export function ProfileForm({ profile }: { profile: Profile }) {
       <FormError message={state?.error} />
       {state?.message && <p className="text-sm font-medium text-green-700 dark:text-green-400">✓ {state.message}</p>}
       <SubmitButton pendingLabel="Saving…">Save changes</SubmitButton>
+    </form>
+  );
+}
+
+export function ForgotPasswordForm() {
+  const [state, action] = useActionState(requestPasswordReset, undefined);
+  if (state?.message) return <p className="rounded-xl bg-brand-soft p-5 text-sm">{state.message}</p>;
+  return (
+    <form action={action} className="space-y-4" noValidate>
+      <TextField label="Email" name="email" type="email" autoComplete="email" defaultValue={state?.values?.email} />
+      <FormError message={state?.error} />
+      <SubmitButton pendingLabel="Sending…" className="w-full">
+        Email me a reset link
+      </SubmitButton>
+    </form>
+  );
+}
+
+export function NewPasswordForm() {
+  const [state, action] = useActionState(updatePassword, undefined);
+  const e = state?.fieldErrors ?? {};
+  return (
+    <form action={action} className="space-y-4" noValidate>
+      <TextField label="New password" name="password" type="password" autoComplete="new-password" error={e.password} hint="At least 8 characters." />
+      <TextField label="Type it again" name="confirm" type="password" autoComplete="new-password" error={e.confirm} />
+      <FormError message={state?.error} />
+      <SubmitButton pendingLabel="Saving…" className="w-full">
+        Save new password
+      </SubmitButton>
     </form>
   );
 }

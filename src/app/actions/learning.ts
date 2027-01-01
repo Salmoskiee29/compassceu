@@ -1,64 +1,49 @@
 "use server";
 
-import { randomBytes } from "node:crypto";
-import { notFound, redirect } from "next/navigation";
-import { getProfile, requireUser } from "@/lib/auth";
-import { getLessons, getQuiz, PASS_PERCENT } from "@/lib/content";
-import { getCourse } from "@/lib/courses";
-import { getCompletedLessonIds, getEnrollment } from "@/lib/learning";
+import { after } from "next/server";
+import { redirect } from "next/navigation";
+import { getProfile } from "@/lib/auth";
+import { issueCertificate } from "@/lib/certificates";
+import { loadCourseForLearner } from "@/lib/course-access";
+import { requiredCorrect } from "@/lib/courses";
+import { sendCertificate } from "@/lib/email";
+import { evaluationQuestions } from "@/lib/evaluation";
+import { siteOrigin } from "@/lib/site-url";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-// Unambiguous characters only (no 0/O, 1/I/L) so IDs are easy to read off a certificate.
-const ID_CHARS = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
-function randomCode(length: number) {
-  const bytes = randomBytes(length);
-  return Array.from(bytes, (b) => ID_CHARS[b % ID_CHARS.length]).join("");
-}
+export type LessonState = { error: string } | undefined;
 
-/**
- * MOCK CHECKOUT — no money moves. Replace the body with a real payment provider
- * (e.g. create a Stripe Checkout Session and enroll from its webhook) before launch.
- */
-export async function completeTestCheckout(slug: string) {
-  const user = await requireUser(`/checkout/${slug}`);
-  const course = getCourse(slug);
-  if (!course) notFound();
-
-  const admin = createAdminClient();
-  const { error } = await admin.from("enrollments").upsert(
-    {
-      user_id: user.id,
-      course_slug: slug,
-      amount_cents: Math.round(course.price * 100),
-      currency: "USD",
-      payment_ref: `TEST-${randomCode(10)}`,
-      status: "paid",
-    },
-    { onConflict: "user_id,course_slug", ignoreDuplicates: true },
-  );
-  if (error) throw new Error(`Enrollment failed: ${error.message}`);
-
-  redirect(`/learn/${slug}?welcome=1`);
-}
-
-export async function completeLesson(slug: string, lessonId: string) {
-  const user = await requireUser(`/learn/${slug}/${lessonId}`);
-  const course = getCourse(slug);
-  if (!course) notFound();
-
-  const lessons = getLessons(course);
+export async function completeLesson(slug: string, lessonId: string): Promise<LessonState> {
+  const { user, lessons, done } = await loadCourseForLearner(slug, `/learn/${slug}/${lessonId}`);
   const index = lessons.findIndex((l) => l.id === lessonId);
-  if (index < 0) notFound();
-  if (!(await getEnrollment(user.id, slug))) redirect(`/courses/${slug}`);
+  if (index < 0) return { error: "Lesson not found." };
+  const lesson = lessons[index];
 
-  const admin = createAdminClient();
-  const { error } = await admin
-    .from("lesson_progress")
-    .upsert(
-      { user_id: user.id, course_slug: slug, lesson_id: lessonId },
-      { onConflict: "user_id,course_slug,lesson_id", ignoreDuplicates: true },
-    );
-  if (error) throw new Error(`Couldn't save progress: ${error.message}`);
+  if (!done.has(lessonId)) {
+    if (lessons.slice(0, index).some((l) => !done.has(l.id))) {
+      return { error: "Finish the earlier lessons first." };
+    }
+    const db = createAdminClient();
+    const { data: seconds, error } = await db.rpc("touch_lesson", {
+      p_user: user.id,
+      p_slug: slug,
+      p_lesson: lessonId,
+      p_open: false,
+    });
+    if (error) throw new Error(`Couldn't save progress: ${error.message}`);
+    const missing = Math.ceil(lesson.minMinutes * 60 - Number(seconds));
+    if (missing > 0) {
+      return { error: `Please spend about ${Math.ceil(missing / 60)} more minute${missing > 60 ? "s" : ""} on this lesson.` };
+    }
+    const saved = await db
+      .from("lesson_progress")
+      .update({ completed_at: new Date().toISOString() })
+      .eq("user_id", user.id)
+      .eq("course_slug", slug)
+      .eq("lesson_id", lessonId)
+      .is("completed_at", null);
+    if (saved.error) throw new Error(`Couldn't save progress: ${saved.error.message}`);
+  }
 
   const next = lessons[index + 1];
   redirect(next ? `/learn/${slug}/${next.id}` : `/learn/${slug}/quiz`);
@@ -69,7 +54,6 @@ export type QuizState =
       score: number;
       total: number;
       passed: boolean;
-      certificateId?: string;
       error?: string;
       /** Question ids answered incorrectly (no correct answers are revealed). */
       missed?: string[];
@@ -77,73 +61,66 @@ export type QuizState =
   | undefined;
 
 export async function submitQuiz(slug: string, _prev: QuizState, formData: FormData): Promise<QuizState> {
-  const user = await requireUser(`/learn/${slug}/quiz`);
-  const course = getCourse(slug);
-  if (!course) notFound();
-
-  const quiz = getQuiz(slug);
+  const { user, course, allDone } = await loadCourseForLearner(slug, `/learn/${slug}/quiz`);
+  const quiz = course.quiz;
   const total = quiz.length;
 
-  if (!(await getEnrollment(user.id, slug))) {
-    return { score: 0, total, passed: false, error: "You're not enrolled in this course." };
-  }
-  const done = await getCompletedLessonIds(user.id, slug);
-  if (getLessons(course).some((l) => !done.has(l.id))) {
-    return { score: 0, total, passed: false, error: "Finish every lesson before taking the assessment." };
-  }
+  if (!allDone) return { score: 0, total, passed: false, error: "Finish every lesson before taking the assessment." };
+  if (total === 0) return { score: 0, total, passed: false, error: "This course has no assessment yet. Please contact support." };
   if (quiz.some((q) => formData.get(q.id) === null)) {
     return { score: 0, total, passed: false, error: "Please answer every question." };
   }
 
-  const missed = quiz.filter((q) => Number(formData.get(q.id)) !== q.answer).map((q) => q.id);
+  const missed = quiz.filter((q) => String(formData.get(q.id)) !== String(q.answer)).map((q) => q.id);
   const score = total - missed.length;
-  const passed = total > 0 && (score / total) * 100 >= PASS_PERCENT;
+  const passed = score >= requiredCorrect(total, course.passPercent);
 
-  const admin = createAdminClient();
-  await admin.from("quiz_attempts").insert({ user_id: user.id, course_slug: slug, score, total, passed });
+  const { error } = await createAdminClient()
+    .from("quiz_attempts")
+    .insert({ user_id: user.id, course_slug: slug, course_version: course.version, score, total, passed });
+  if (error) throw new Error(`Couldn't save your result: ${error.message}`);
 
-  if (!passed) return { score, total, passed, missed };
-
-  const certificateId = await issueCertificate(user.id, slug, course.units, user.email ?? "");
-  return { score, total, passed, certificateId };
+  return { score, total, passed, missed: passed ? undefined : missed };
 }
 
-async function issueCertificate(userId: string, slug: string, ceus: number, email: string) {
-  const admin = createAdminClient();
+export type EvaluationState = { error: string } | undefined;
 
-  const existing = await admin
-    .from("certificates")
-    .select("id")
-    .eq("user_id", userId)
-    .eq("course_slug", slug)
-    .maybeSingle();
-  if (existing.data) return existing.data.id as string;
+export async function submitEvaluation(slug: string, _prev: EvaluationState, formData: FormData): Promise<EvaluationState> {
+  const { user, course, allDone, certificate, passedQuiz } = await loadCourseForLearner(slug, `/learn/${slug}/evaluation`);
+  if (certificate) redirect(`/certificates/${certificate.id}`);
+  if (!allDone || !passedQuiz) redirect(`/learn/${slug}/quiz`);
+
+  const ratings: Record<string, number> = {};
+  for (const q of evaluationQuestions) {
+    const n = Number(formData.get(q.id));
+    if (!Number.isInteger(n) || n < 1 || n > 5) return { error: "Please rate every item." };
+    ratings[q.id] = n;
+  }
+  const minutes = Math.round(Number(formData.get("minutes")));
+  if (!Number.isFinite(minutes) || minutes < 1 || minutes > 6000) return { error: "Enter how many minutes the course took you." };
 
   const profile = await getProfile();
-  const year = new Date().getFullYear();
+  if (!profile) return { error: "Please sign in again." };
+  if (!profile.full_name) return { error: "Add your full name in Account first. It's printed on your certificate." };
 
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const id = `CCEU-${year}-${randomCode(6)}`;
-    const { error } = await admin.from("certificates").insert({
-      id,
-      user_id: userId,
+  const { error } = await createAdminClient().from("evaluations").upsert(
+    {
+      user_id: user.id,
       course_slug: slug,
-      holder_name: profile?.full_name || email,
-      license_number: profile?.license_number ?? null,
-      ceus,
-    });
-    if (!error) return id;
-    if (error.code !== "23505") throw new Error(`Couldn't issue certificate: ${error.message}`);
+      course_version: course.version,
+      ratings,
+      minutes_spent: minutes,
+      comments: String(formData.get("comments") ?? "").trim().slice(0, 2000),
+    },
+    { onConflict: "user_id,course_slug" },
+  );
+  if (error) throw new Error(`Couldn't save your evaluation: ${error.message}`);
 
-    // Unique violation: either an ID collision (retry) or a certificate was just issued
-    // for this learner+course by a parallel request (return that one).
-    const raced = await admin
-      .from("certificates")
-      .select("id")
-      .eq("user_id", userId)
-      .eq("course_slug", slug)
-      .maybeSingle();
-    if (raced.data) return raced.data.id as string;
+  const result = await issueCertificate(profile, course);
+  if ("error" in result) return result;
+  if (result.isNew) {
+    const origin = await siteOrigin();
+    after(() => sendCertificate(profile.email, profile.full_name, course.title, result.id, origin));
   }
-  throw new Error("Couldn't generate a unique certificate ID.");
+  redirect(`/certificates/${result.id}?new=1`);
 }

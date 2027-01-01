@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { Lesson } from "@/lib/content";
+import type { Lesson } from "@/lib/courses";
 
 export function LessonList({
   slug,

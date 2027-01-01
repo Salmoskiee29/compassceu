@@ -5,8 +5,21 @@ const nextConfig: NextConfig = {
   // where build-time variables (netlify.toml) don't reach the runtime.
   env: {
     COMING_SOON: process.env.COMING_SOON ?? "true",
-    // "true" opens /admin without login in production. Leave unset on the public site.
-    ADMIN_OPEN: process.env.ADMIN_OPEN ?? "false",
+  },
+  // Long courses are saved from the admin editor in one request.
+  experimental: { serverActions: { bodySizeLimit: "4mb" } },
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+        ],
+      },
+    ];
   },
 };
 

@@ -1,84 +1,99 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { NotConnected, PageHeader, Table, Td } from "@/components/admin/AdminUi";
+import { createCourse, importSampleCourses } from "@/app/actions/admin";
+import { Empty, NotConnected, PageHeader, StatusBadge, Table, Td } from "@/components/admin/AdminUi";
+import { ConfirmSubmit } from "@/components/admin/ConfirmSubmit";
+import { AdminField, AdminForm } from "@/components/admin/FormKit";
 import { requireAdmin } from "@/lib/admin";
 import { adminDb, formatCents } from "@/lib/admin-data";
-import { courses, formatPrice } from "@/lib/courses";
+import { parseDraft } from "@/lib/course-draft";
+import { formatPrice } from "@/lib/courses";
 
 export const metadata: Metadata = { title: "Courses" };
 
-type Stats = { paid: number; refunded: number; revenue: number; certs: number };
+type Stats = { paid: number; revenue: number; certs: number };
+type Row = { slug: string; code: string; status: string; current_version: number | null; draft: unknown };
 
 export default async function AdminCoursesPage() {
   await requireAdmin("/admin/courses");
-
+  const description = "Write, publish and update courses. Learners only see published versions.";
   const db = adminDb();
+  if (!db) return <><PageHeader title="Courses" description={description} /><NotConnected /></>;
+
+  const [list, enr, cer] = await Promise.all([
+    db.from("courses").select("slug, code, status, current_version, draft").order("code"),
+    db.from("enrollments").select("course_slug, amount_cents").eq("status", "paid").range(0, 9999),
+    db.from("certificates").select("course_slug").is("revoked_at", null).range(0, 9999),
+  ]);
+  const failed = [list, enr, cer].find((r) => r.error);
+  if (failed?.error) throw new Error(`Couldn't load courses: ${failed.error.message}`);
+
   const stats = new Map<string, Stats>();
   const get = (slug: string) => {
     let s = stats.get(slug);
-    if (!s) stats.set(slug, (s = { paid: 0, refunded: 0, revenue: 0, certs: 0 }));
+    if (!s) stats.set(slug, (s = { paid: 0, revenue: 0, certs: 0 }));
     return s;
   };
-
-  if (db) {
-    const [enr, cer] = await Promise.all([
-      db.from("enrollments").select("course_slug, status, amount_cents").range(0, 9999),
-      db.from("certificates").select("course_slug").range(0, 9999),
-    ]);
-    if (enr.error) throw new Error(`Couldn't load enrollments: ${enr.error.message}`);
-    if (cer.error) throw new Error(`Couldn't load certificates: ${cer.error.message}`);
-
-    for (const e of (enr.data ?? []) as { course_slug: string; status: string; amount_cents: number }[]) {
-      const s = get(e.course_slug);
-      if (e.status === "paid") {
-        s.paid++;
-        s.revenue += e.amount_cents;
-      } else s.refunded++;
-    }
-    for (const c of (cer.data ?? []) as { course_slug: string }[]) get(c.course_slug).certs++;
+  for (const e of (enr.data ?? []) as { course_slug: string; amount_cents: number }[]) {
+    const s = get(e.course_slug);
+    s.paid++;
+    s.revenue += e.amount_cents;
   }
-
-  const rows = [...courses].sort((a, b) => (stats.get(b.slug)?.paid ?? 0) - (stats.get(a.slug)?.paid ?? 0));
+  for (const c of (cer.data ?? []) as { course_slug: string }[]) get(c.course_slug).certs++;
+  const rows = (list.data ?? []) as Row[];
 
   return (
     <>
-      <PageHeader
-        title="Courses"
-        description="The catalog and how each course is selling. Course details are edited in src/lib/courses.ts for now."
-        aside={`${courses.length} courses`}
-      />
-      {!db && <NotConnected />}
+      <PageHeader title="Courses" description={description} aside={`${rows.length} courses`} />
 
-      <Table head={["Code", "Course", "For", "CEUs", "Hours", "Price", "Enrolled", "Refunded", "Revenue", "Certificates", "Completion"]}>
-        {rows.map((c) => {
-          const s = stats.get(c.slug);
-          const completion = s && s.paid ? `${Math.round((s.certs / s.paid) * 100)}%` : "—";
-          return (
-            <tr key={c.slug}>
-              <Td className="font-mono text-xs">{c.code}</Td>
-              <Td>
-                <Link href={`/courses/${c.slug}`} className="font-medium hover:text-brand hover:underline">
-                  {c.title}
-                </Link>
-                <div className="text-xs text-muted">
-                  {c.topic}
-                  {c.isNew && " · New"}
-                  {c.isFree && " · Free"}
-                </div>
-              </Td>
-              <Td className="whitespace-nowrap">{[c.category, ...(c.alsoFor ?? [])].join(", ")}</Td>
-              <Td>{c.units}</Td>
-              <Td>{c.hours}</Td>
-              <Td>{formatPrice(c.price)}</Td>
-              <Td>{db ? (s?.paid ?? 0) : "—"}</Td>
-              <Td>{db ? (s?.refunded ?? 0) : "—"}</Td>
-              <Td>{db ? formatCents(s?.revenue ?? 0) : "—"}</Td>
-              <Td>{db ? (s?.certs ?? 0) : "—"}</Td>
-              <Td>{completion}</Td>
-            </tr>
-          );
-        })}
-      </Table>
+      <details className="mt-6 rounded-xl border border-line p-5" open={rows.length === 0}>
+        <summary className="cursor-pointer font-semibold">Add a course</summary>
+        <div className="mt-4 max-w-xl">
+          <AdminForm action={createCourse} submit="Create draft">
+            <AdminField label="Title" name="title" required hint="The web address is made from this title and can't be changed later." />
+            <AdminField label="Course number" name="code" required placeholder="e.g. 10301" />
+          </AdminForm>
+        </div>
+      </details>
+
+      {rows.length === 0 ? (
+        <Empty>
+          <p>No courses yet. Add one above, or start from the sample outlines.</p>
+          <form action={importSampleCourses} className="mt-4">
+            <ConfirmSubmit confirmText="Load the sample courses as unpublished drafts? You can edit or delete them.">Import sample courses as drafts</ConfirmSubmit>
+          </form>
+        </Empty>
+      ) : (
+        <Table head={["No.", "Course", "For", "Hours", "Price", "Status", "Enrolled", "Revenue", "Certificates"]}>
+          {rows.map((r) => {
+            const d = parseDraft(r.draft);
+            const s = stats.get(r.slug);
+            return (
+              <tr key={r.slug}>
+                <Td className="font-mono text-xs">{r.code}</Td>
+                <Td>
+                  <Link href={`/admin/courses/${r.slug}`} className="font-medium hover:text-brand hover:underline">
+                    {d.title || r.slug}
+                  </Link>
+                  <div className="text-xs text-muted">
+                    {d.lessons.length} lessons · {d.quiz.length} questions
+                  </div>
+                </Td>
+                <Td className="whitespace-nowrap">{[d.category, ...d.alsoFor].join(", ")}</Td>
+                <Td>{d.units}</Td>
+                <Td>{d.price === 0 ? "Free" : formatPrice(d.price)}</Td>
+                <Td>
+                  <StatusBadge status={r.status} />
+                  {r.current_version && <span className="ml-1 text-xs text-muted">v{r.current_version}</span>}
+                </Td>
+                <Td>{s?.paid ?? 0}</Td>
+                <Td>{formatCents(s?.revenue ?? 0)}</Td>
+                <Td>{s?.certs ?? 0}</Td>
+              </tr>
+            );
+          })}
+        </Table>
+      )}
     </>
   );
 }

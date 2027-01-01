@@ -1,3 +1,4 @@
 [build.environment]
-  # Full site on (Coming Soon mode off). See src/lib/site.ts.
-  COMING_SOON = "false"
+  # Coming Soon mode is ON until launch. Change to "false" and redeploy to open the site.
+  # See Admin → Launch checklist first.
+  COMING_SOON = "true"
