@@ -1,4 +1,4 @@
 [build.environment]
-  # Coming Soon mode is ON until launch. Change to "false" and redeploy to open the site.
-  # See Admin → Launch checklist first.
-  COMING_SOON = "true"
+  # Coming Soon mode is OFF: the full site is public. Set to "true" and redeploy to close it.
+  # See Admin → Launch checklist for what is still missing.
+  COMING_SOON = "false"
